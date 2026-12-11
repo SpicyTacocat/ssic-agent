@@ -10,6 +10,10 @@ MAX_WAIT = 120  # seconds
 USE_RETRY = True   # set False to reproduce the no-retry experiments (steps 7–8)
 TEMP = 0.0
 USE_RULES = True  # set False to reproduce the no-rules experiments (steps 1-6)
+SSIC_PATH = "data/ssic2025-cleaned.xlsx"
+assert os.path.exists(SSIC_PATH), f"{SSIC_PATH} not found; run from the repo root"
+DESC_PATH = "data/ssic_description_tagged_50.xlsx"
+assert os.path.exists(DESC_PATH), f"{DESC_PATH} not found; run from the repo root"
 
 class SSICResult(BaseModel):
     code: str = Field(pattern=r"^\d{5}$")   # exactly 5 digits
@@ -24,7 +28,7 @@ print(f"Using rules: {USE_RULES}")
 
 client = genai.Client()
 
-ssic_5d = pd.read_excel("ssic2025-cleaned.xlsx", dtype={"SSIC_5D": str})  # Load the SSIC 5-digit data
+ssic_5d = pd.read_excel(SSIC_PATH, dtype={"SSIC_5D": str})  # Load the SSIC 5-digit data
 assert ssic_5d["SSIC_5D"].str.len().eq(5).all(), "Some SSIC codes are not 5 characters; check leading zeros"
 VALID_CODES = set(ssic_5d["SSIC_5D"])
 
@@ -169,7 +173,7 @@ def classify(principal_activity, model_id) -> tuple[str, str, float, int]:
 
 # Checking own data for consistency between my_ssic and my_section
 
-desc_df = pd.read_excel("results_gemini-3.5_t0_compare.xlsx", dtype=str) 
+desc_df = pd.read_excel(DESC_PATH, dtype=str)
 for col in ["Run 1 code", "Run 2 code", "My code"]:
     desc_df[col] = desc_df[col].str.strip()  # Remove leading/trailing whitespace
     if col == 'My code':
