@@ -115,13 +115,38 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 - Baseline rows log `calls_total` (1, or 2 with a retry) and `requests_total` too, so both runs can be compared on calls and requests per row.
 
 ## Order of work (one change at a time)
-1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests.
+1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests. **Done 15 Dec 2026, 43 tests passing.** See "Step 1: what changed from the plan".
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%.
 3. `finder.py` + tests.
 4. `ranker.py` + `pipeline.py` + tests.
 5. Tune on the tune set (50 rows + holdout 20) only.
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
+
+## Step 1: what changed from the plan
+Where this section and the file descriptions above disagree, this section is right.
+
+**Changed**
+- **`request_count(response, chat_turns=None)`**: for a chat, the caller also passes the turns that message added to `chat.get_history()`, because the SDK doesn't put them on the response. `finder.py` must do this in step 3.
+- **`make_search_tool(index, limit, log=None)`**: searches are recorded in a list the caller passes in (a new one per description), not in `index.seen_codes`, which would mix up searches from different rows.
+- **Version limits**: `google-genai>=2.20,<3` and `pandas>=2.0,<3`. Without them, a fresh clone installs 3.x of both.
+- **Fake Gemini in tests**: `FakeGemini` runs the real SDK on a fake network, instead of a `FakeClient` returning scripted objects.
+- **Section check**: tested on the fake table, and the `82304 → O` assert also stays in `classify.py`, where it checks the real data.
+
+**Added**
+- `Settings.use_retry` (missing from the field list above), `tests/test_config.py`, and `.venv/` and `*.egg-info/` in `.gitignore`.
+
+**Moved to step 2**
+- The `ssic-eval` command and scipy/statsmodels in `pyproject.toml`.
+
+**Checked**
+- `token_count` covers only the **last** request of a call that uses tools, so tokens per row are too low.
+- Old and new `classify.py` behaved the same on fake Gemini replies. The real API was not called.
+
+**To sort out in step 2**
+- Decide how to count tokens: add up every request (recommended, but not comparable with earlier results), or keep the current count and report the gap.
+- `classify.py` crashes on the real data, and did before step 1: `DESC_PATH` points to a file without the `Run 1 code` columns. They are in `results/results_gemini-3.5_t0_50_compare.xlsx`.
+- `data/holdout_20_new.xlsx` has no labels. They are in `results/results_gemini-3.5_t0_20_new.xlsx`, and the 65% baseline check needs them.
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.
