@@ -1,0 +1,136 @@
+# Plan: restructure `src/classify.py` into the two-step SSIC agent
+
+## Context
+`src/classify.py` is a one-step script: one Gemini call (with the `search_ssic_code` tool) returns one code. On the holdout, every valid answer matched the labelled primary or secondary code, but 4 of 17 picked the secondary. `build_spec.md` asks for a **finder → ranker** pipeline with Pydantic handoffs, chat-based retry, logging, pytest tests, an eval harness, and a repo that runs from a fresh clone with one command.
+
+Problems in the current file that block this:
+- Everything runs at import time (client creation, Excel loading, asserts, the run loop), so nothing can be imported by tests or by an eval script.
+- The prompt, the tool, the retry/429 handling, the data selection and the checkpointing loop are all in one file.
+- The retry resends context by hand through `generate_content` instead of using a chat.
+- The input set is hard-coded (`desc_df_correct` + `desc_df_wrong`), so the script can't be pointed at a new test set.
+
+## Proposed layout
+
+```
+pyproject.toml              deps (google-genai, pandas, openpyxl, pydantic, scipy/statsmodels), ruff + pytest config, console script
+src/ssic_agent/
+  __init__.py
+  config.py                 settings in one place
+  data.py                   step 1: load SSIC table, VALID_CODES, lookups
+  tools.py                  search_ssic_code (the tool the finder calls)
+  schemas.py                Pydantic handoff contracts
+  prompts.py                finder + ranker system instructions, feedback messages
+  llm.py                    Gemini client + 429/503 backoff wrapper
+  finder.py                 step 2 + step 3 (agent 1)
+  ranker.py                 step 4 (agent 2)
+  pipeline.py               steps 1–5 wired together for one description
+  baseline.py               current one-step classifier, kept as eval run 1
+  run_eval.py               eval harness CLI (checkpointed runs + metrics)
+  metrics.py                accuracy, Wilson CI, McNemar
+tests/
+  conftest.py               small fake SSIC table + fake Gemini client
+  test_data.py, test_tools.py, test_schemas.py, test_finder.py,
+  test_ranker.py, test_pipeline.py, test_metrics.py, test_llm.py
+data/test_set.xlsx          (you add it, labelled blind; not read during development)
+```
+`src/classify.py` gets deleted once `baseline.py` reproduces it (step 6 in the order of work below).
+
+## Files and functions
+
+### `config.py`
+- `Settings` (dataclass): `model_id`, `ranker_model_id` (defaults to the same model, so run 3 only changes this one setting), `temperature=0.0`, `max_wait=120`, `max_attempts=10`, `search_limit=10`, `ssic_path`, `use_rules=True`. Replaces the global flags `USE_RETRY`, `USE_RULES`, `TEMP`, `MODEL_ID_LIST`.
+- `Settings.as_dict()`: returns the settings for the run log (step 5).
+
+### `data.py` (step 1, code)
+- `load_ssic(path) -> pd.DataFrame`: reads the Excel file with `SSIC_5D` as str and checks that every code has 5 digits (the assert now at line 32). Raises a clear error if the file is missing.
+- `SsicIndex` (class built from the DataFrame): holds `valid_codes: frozenset[str]`, `title(code)`, `section(code)`. Replaces `section_for_code` and the global `VALID_CODES`. Built once and passed in, never a module global, so tests can pass in a 5-row table.
+
+### `tools.py`
+- `make_search_tool(index, limit) -> Callable[[str], list[dict]]`: returns `search_ssic_code(keyword)`, keeping today's docstring (Gemini reads it) and its Title/Definition/Example `contains` match. It also records every code it returns in `index.seen_codes`/a returned log, so code can check that the finder's candidates really came from the search. The docstring and signature stay MCP-ready for the stretch goal.
+
+### `schemas.py` (the handoff contract)
+- `Candidate`: `code: str` (pattern `^\d{5}$`), `title: str`.
+- `FinderResult`: `keywords: list[str]`, `candidates: list[Candidate]` (may be empty). Finder → code. An empty list is a valid answer, so finding nothing triggers the retry in `finder.py` instead of a schema error.
+- `RankerInput`: `description`, `candidates: list[Candidate]`. Code → ranker; rendered into the ranker prompt.
+- `RankerResult`: `primary: str`, `secondary: str | None`, `reason: str`. A model validator rejects `primary == secondary`.
+- `Classification`: final row: `primary`, `primary_section`, `secondary`, `secondary_section`, `reason`, `candidates`, `finder_retried`, `ranker_retried`, `seconds`, `tokens_finder`, `tokens_ranker`, `calls_finder`, `calls_ranker`, `calls_total` (`send_message`/`generate_content` calls per row, retries and follow-ups included; `calls_ranker` is 0 for a skipped single-candidate ranker), `requests_total` (actual Gemini API requests per row, including the extra ones the SDK sends after each round of tool calls; this is the number to compare with the quota), `searches` (number of `search_ssic_code` calls), `status` (`ok` / `no_candidates` / `invalid`).
+
+### `prompts.py`
+- `FINDER_INSTRUCTION`: role + "extract keywords, call `search_ssic_code`, return **all** plausible candidates with titles". No ranking rules here.
+- `RANKER_INSTRUCTION`: role + the 4 coding rules from `classify.py:82-86` + "choose only from the candidates, give primary, secondary (or null) and a reason".
+- `finder_retry_message(dropped_codes)`, `ranker_retry_message(error)`: the feedback text for retries.
+
+### `llm.py`
+- `make_client() -> genai.Client`: reads the key from the env (no key in repo).
+- `get_retry_delay(e, default)`: moved unchanged from `classify.py:69`.
+- `with_backoff(fn, settings)`: the 429/503 loop from `classify.py:107-172`, written once and used by both agents and the baseline. Raises `QuotaExhausted` (a `RuntimeError` subclass) when the wait is over `max_wait`, so the eval loop stops cleanly.
+- `request_count(response) -> int`: API requests behind one call: 1 + the rounds of automatic tool calls made during that call (from the SDK's automatic function calling history). On a chat, count only the new rounds, not those from earlier turns.
+- `token_count(response) -> int`: reads `usage_metadata.total_token_count`, 0 if missing. **To check in step 1:** whether this covers every request in a tool-calling call or only the last one. If only the last, sum the tokens across requests or state the undercount next to the token metrics.
+
+### `finder.py` (steps 2–3)
+- `find_candidates(description, client, index, settings) -> tuple[FinderResult, FinderMeta]`:
+  1. `chat = client.chats.create(model, config=tools=[search tool], response_schema=FinderResult)`.
+  2. `chat.send_message(description)` → parse `FinderResult`.
+  3. `filter_valid(candidates, index)` drops codes not in `valid_codes` and fixes titles from the table.
+  4. If none are left (the finder returned an empty list, or every code was dropped), **one** `chat.send_message(finder_retry_message(...))` on the same chat (history kept), then filter again.
+  5. Returns the valid candidates plus meta (retried, tokens, seconds, dropped codes, `calls` = number of `send_message` calls, `requests` = API requests from `request_count`, `searches` = tool calls counted by the search tool wrapper).
+- `filter_valid(candidates, index) -> tuple[list[Candidate], list[str]]`: pure function (kept, dropped); dedupes. This is the main thing tested for step 3.
+
+### `ranker.py` (step 4)
+- `rank(description, candidates, client, settings) -> tuple[RankerResult, RankerMeta]`: one chat, no tools, `response_schema=RankerResult`. Then `check_ranking(result, candidates)`. If the check fails, send **one** follow-up on the same chat with the error and check again.
+- `check_ranking(result, candidates) -> list[str]`: pure; returns problems: primary not among the candidates, secondary not among the candidates, primary == secondary. Empty means OK.
+- If there is only one candidate, skip the model call: primary = that code, secondary = None, reason = "single candidate". This saves quota.
+
+### `pipeline.py` (steps 1–5 together)
+- `classify(description, *, client, index, settings) -> Classification`: finder → (stop with `status="no_candidates"` if empty) → ranker → map sections with `index.section` → build `Classification`. Wraps each model call in `with_backoff`.
+- `log_run(settings, path)`: writes `settings.as_dict()` + model ids + timestamp to `results/<run>/run.json` (step 5 "log the settings"). Reason and tokens go in each result row.
+
+### `baseline.py` (eval run 1)
+- `classify_baseline(description, *, client, index, settings) -> Classification`: today's `classify()` logic (one call, `SSICResult`, retry once if invalid), with `primary` filled and `secondary=None`, so both runs produce the same row format. Prompt text kept the same as now, so the 65% baseline holds.
+
+### `metrics.py`
+- `primary_accuracy(df)`, `either_match(df)` (primary ∈ {gold primary, gold secondary}), `valid_rate(df)`, `mean_seconds/tokens(df)`.
+- `candidate_recall(df)`: share of rows where the gold primary is among the finder's valid candidates (also reported for gold secondary and for "both"). This is the upper limit on primary accuracy, so it shows whether a miss came from the finder or the ranker. Needs the candidate list stored in each result row (as a `;`-joined string).
+- `mean_calls(df)`: mean and max per row, for both `calls_total` and `requests_total`.
+- `wilson_ci(k, n, z=1.96)`: 95% CI for accuracy.
+- `mcnemar(correct_a, correct_b)`: paired test for runs 1 vs 2 (exact binomial when there are few discordant pairs).
+- `summarise(df) -> dict`: all of the above for one run.
+
+### `run_eval.py` (eval harness, one command)
+- `load_eval_set(path) -> DataFrame`: needs `ID`, `Business Activity Description`, `Gold primary`, `Gold secondary`. No hard-coded row filtering, unlike lines 176–185 now.
+- `run(eval_path, agent: "baseline"|"two_step", settings, out_dir)`: the checkpoint/resume loop from `classify.py:187-216` (load done IDs, append each row, stop on `QuotaExhausted`).
+- `report(out_dir, eval_path)`: joins results to gold labels and prints `summarise()` plus the CI; `compare(run_a, run_b)` prints McNemar.
+- `main()`: argparse CLI, e.g. `ssic-eval --set data/tune.xlsx --agent two_step`, `ssic-eval --compare results/a results/b`. Registered as a console script in `pyproject.toml`.
+
+### `tests/` (no network, no API key)
+- `conftest.py`: a ~6-row fake SSIC table (includes `82304 → O`), and a `FakeClient` whose `chats.create().send_message()` returns scripted parsed objects and token counts.
+- `test_data.py`: codes have 5 digits, leading zeros kept, `section("82304") == "O"` (moves the line 67 assert into a test), unknown code handled.
+- `test_tools.py`: keyword match across title/definition/example, case-insensitive, limit, empty result message.
+- `test_schemas.py`: bad code pattern rejected; empty candidate list accepted; primary == secondary rejected.
+- `test_finder.py`: `filter_valid` drops and dedupes; with none valid, exactly one retry on the **same** chat; still none → empty result; an empty list from the finder also triggers the retry.
+- `test_ranker.py`: `check_ranking` cases; a bad ranking triggers one follow-up; a single candidate skips the model.
+- `test_pipeline.py`: end-to-end with `FakeClient` → correct sections, tokens summed, statuses.
+- `test_metrics.py`: Wilson CI and McNemar against known values; `candidate_recall` on a hand-built frame; calls per row counted right (a retry adds 1, a skipped ranker adds 0).
+- `test_llm.py`: `request_count` is 1 with no tool calls, 1 + rounds with tool calls, and ignores rounds from earlier chat turns.
+- Baseline rows log `calls_total` (1, or 2 with a retry) and `requests_total` too, so both runs can be compared on calls and requests per row.
+
+## Order of work (one change at a time)
+1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests.
+2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%.
+3. `finder.py` + tests.
+4. `ranker.py` + `pipeline.py` + tests.
+5. Tune on the tune set (50 rows + holdout 20) only.
+6. Delete `src/classify.py`; update the README with the one-command setup.
+7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
+
+## Verification
+- `pytest` passes offline; `ruff check .` is clean.
+- Fresh clone: `pip install -e .` (or `uv sync`), then `ssic-eval --set data/holdout_20_new.xlsx --agent baseline` reproduces about 65%, which shows the refactor didn't change behaviour.
+- `ssic-eval --agent two_step` on the tune set writes rows with primary, secondary, reason and tokens, and writes `run.json` with the settings.
+- Interrupt a run (or force a `QuotaExhausted`) and rerun to check that it resumes without duplicate rows.
+
+## Decisions (confirmed)
+- `secondary` may be `None` when a business has only one activity.
+- The ranker may choose only from the finder's valid candidates. It can't add new codes.
+- Gold labels go in new `Gold primary` / `Gold secondary` columns. The holdout/50-row files get those columns added or mapped from `My code`.
+- Packaging is `pyproject.toml` + pip (switching to uv is easy if you prefer it).
