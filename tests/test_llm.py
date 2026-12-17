@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from conftest import FakeGemini, search_reply, text_reply
 from google import genai
@@ -169,6 +170,56 @@ def test_token_count_covers_only_the_last_request(tool_config):
     gemini = FakeGemini([search_reply("sale", tokens=10), text_reply("done", tokens=40)])
 
     assert llm.token_count(generate(gemini, tool_config)) == 40
+
+
+def test_track_tokens_records_every_request(tool_config):
+    gemini = FakeGemini([search_reply("sale", tokens=10), text_reply("done", tokens=40)])
+
+    with llm.track_tokens() as tokens:
+        generate(gemini, tool_config)
+
+    assert tokens == [10, 40]
+
+
+def test_track_tokens_records_only_inside_its_block(tool_config):
+    gemini = FakeGemini([text_reply("a", 1), text_reply("b", 2), text_reply("c", 3)])
+
+    generate(gemini, tool_config)
+    with llm.track_tokens() as tokens:
+        generate(gemini, tool_config)
+    generate(gemini, tool_config)
+
+    assert tokens == [2]
+
+
+def test_track_tokens_works_with_the_real_client(monkeypatch):
+    def answer(transport, request):
+        return httpx.Response(200, json=text_reply("done", tokens=7), request=request)
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", answer)
+
+    with llm.make_client() as client, llm.track_tokens() as tokens:
+        client.models.generate_content(model="m", contents="hi")
+
+    assert tokens == [7]
+
+
+def test_track_tokens_ignores_failed_requests(monkeypatch):
+    def refuse(transport, request):
+        return httpx.Response(503, json={"error": {}}, request=request)
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+
+    with (
+        llm.make_client() as client,
+        llm.track_tokens() as tokens,
+        pytest.raises(errors.ServerError),
+    ):
+        client.models.generate_content(model="m", contents="hi")
+
+    assert tokens == []
 
 
 def test_token_count_is_zero_without_usage_data():

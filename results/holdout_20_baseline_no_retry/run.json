@@ -1,0 +1,16 @@
+{
+  "agent": "baseline",
+  "eval_path": "data/holdout_20_new.xlsx",
+  "settings": {
+    "model_id": "gemini-3.5-flash-lite",
+    "ranker_model_id": "gemini-3.5-flash-lite",
+    "temperature": 0.0,
+    "max_wait": 120,
+    "max_attempts": 10,
+    "search_limit": 10,
+    "ssic_path": "data/ssic2025-cleaned.xlsx",
+    "use_rules": true,
+    "use_retry": false
+  },
+  "started": "2026-12-16T22:02:07+08:00"
+}

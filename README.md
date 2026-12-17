@@ -33,7 +33,7 @@ Coding free-text business descriptions to an industry classification is slow, ma
 | 5 | McNemar test, 3.5 vs 3.1 (paired) | p = 0.25: no significant difference *on the rows both answered*. Low power | ~20 |
 | 6 | Error analysis: one cause per wrong row | Main causes: ambiguous descriptions that my own coding rules resolve, and invalid outputs. My own labels were stable (blind relabel of 15 rows: kappa 1.0) | 19 |
 | 7 | Added 4 coding rules to the prompt (one change only) | Fixed 7 of 19 wrong rows, broke 0 of 5 correct ones | 24 |
-| 8 | **Holdout:** 20 new rows the rules had never seen | Code and section **65%** (13/20), 3 invalid. **All 17 valid answers were my primary *or* secondary code** | 20 |
+| 8 | **Holdout:** 20 new rows the rules had never seen | Code and section **65%** (13/20), 3 invalid. **All 17 valid answers were my primary *or* secondary code**. Baseline reproduced at 13/20 (18/20 rows identical; the 2 changes were both invalid-output flips). | 20 |
 
 ### Key finding
 

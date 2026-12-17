@@ -1,0 +1,35 @@
+"""The data formats passed between steps."""
+
+from typing import Literal
+
+from pydantic import BaseModel, computed_field
+
+
+class Classification(BaseModel):
+    """The result for one description, in the same format for every agent.
+
+    An agent with a single step (the baseline) reports its use under the finder.
+    """
+
+    status: Literal["ok", "no_candidates", "invalid"]
+    primary: str | None = None
+    primary_section: str | None = None
+    secondary: str | None = None
+    secondary_section: str | None = None
+    reason: str = ""
+    candidates: list[str] = []  # the finder's valid codes; the baseline has none
+    finder_retried: bool = False
+    ranker_retried: bool = False
+    seconds: float
+    tokens_finder: int = 0  # last request of each call only: see llm.token_count
+    tokens_ranker: int = 0
+    tokens_full: int | None = None  # every request, both agents; None = not recorded
+    calls_finder: int = 0  # calls we made, retries included
+    calls_ranker: int = 0
+    requests_total: int  # requests the SDK really sent; compare this with the quota
+    searches: int  # times search_ssic_code ran
+
+    @computed_field
+    @property
+    def calls_total(self) -> int:
+        return self.calls_finder + self.calls_ranker

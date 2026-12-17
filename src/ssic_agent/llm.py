@@ -1,16 +1,22 @@
 """Talking to Gemini: the client, waiting out rate limits, and counting use."""
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from itertools import pairwise
 from typing import TypeVar
 
+import httpx
 from google import genai
 from google.genai import errors, types
 
 from ssic_agent.config import Settings
 
 T = TypeVar("T")
+
+# The list track_tokens() is filling, or None outside it.
+_token_log: ContextVar[list[int] | None] = ContextVar("token_log", default=None)
 
 
 class QuotaExhausted(RuntimeError):
@@ -19,7 +25,41 @@ class QuotaExhausted(RuntimeError):
 
 def make_client() -> genai.Client:
     """Create the client. The SDK reads the API key from the environment."""
-    return genai.Client()
+    return genai.Client(http_options=http_options())
+
+
+def http_options(**client_args) -> types.HttpOptions:
+    """Return the options that let track_tokens() see every reply.
+
+    client_args go to the SDK's httpx client; the tests pass a fake network.
+    """
+    return types.HttpOptions(
+        client_args={"event_hooks": {"response": [_log_tokens]}, **client_args}
+    )
+
+
+def _log_tokens(response: httpx.Response) -> None:
+    log = _token_log.get()
+    if log is None or response.is_error:
+        return
+    response.read()
+    usage = response.json().get("usageMetadata") or {}
+    log.append(usage.get("totalTokenCount", 0))
+
+
+@contextmanager
+def track_tokens() -> Iterator[list[int]]:
+    """Collect the tokens of every request made inside the with block.
+
+    Unlike token_count, this includes the requests the SDK sends during tool
+    calls. The client must come from make_client() or use http_options().
+    """
+    log = []
+    previous = _token_log.set(log)
+    try:
+        yield log
+    finally:
+        _token_log.reset(previous)
 
 
 def get_retry_delay(e, default=20.0):
@@ -79,7 +119,7 @@ def token_count(response: types.GenerateContentResponse) -> int:
     """Return the tokens used by the last request of a call.
 
     This undercounts calls that use tools: the SDK drops the usage data of
-    the earlier requests.
+    the earlier requests. Use track_tokens for the full count.
     """
     usage = response.usage_metadata
     return (usage.total_token_count or 0) if usage else 0

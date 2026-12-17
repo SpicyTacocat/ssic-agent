@@ -116,7 +116,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 
 ## Order of work (one change at a time)
 1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests. **Done 15 Dec 2026, 43 tests passing.** See "Step 1: what changed from the plan".
-2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%.
+2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests.
 4. `ranker.py` + `pipeline.py` + tests.
 5. Tune on the tune set (50 rows + holdout 20) only.
@@ -148,9 +148,43 @@ Where this section and the file descriptions above disagree, this section is rig
 - `classify.py` crashes on the real data, and did before step 1: `DESC_PATH` points to a file without the `Run 1 code` columns. They are in `results/results_gemini-3.5_t0_50_compare.xlsx`.
 - `data/holdout_20_new.xlsx` has no labels. They are in `results/results_gemini-3.5_t0_20_new.xlsx`, and the 65% baseline check needs them.
 
+## Step 2: what changed from the plan
+Where this section and the file descriptions above disagree, this section is right.
+
+**Changed**
+- **`schemas.py`** has only `Classification` so far. `Candidate` and `FinderResult` come in step 3, `RankerInput` and `RankerResult` in step 4.
+- **`run.json`** is written by `run_eval.py`, not by `log_run` in `pipeline.py`, because resume and `--compare` need it. Resuming a folder with a different agent, eval set or settings is refused.
+- **`report(out_dir)`** takes no `eval_path`; it reads it from `run.json`.
+- **McNemar** always uses the exact test, so `scipy` was added but not `statsmodels`.
+- **Baseline rows** put their calls and tokens in the `_finder` columns. An invalid answer has `primary=None`, with the old "Invalid SSIC, ..." text in `reason`.
+
+**Added**
+- **Full token count (17 Dec 2026):** a new `tokens_full` field on each row adds up the tokens of every API request, including those the SDK sends during tool calls. `tokens_finder` and `tokens_ranker` are unchanged (last request of each call only), so they still compare with earlier results.
+  - `llm.track_tokens()` collects the counts by listening to each HTTP reply. `make_client()` sets the listener up.
+  - The report shows both averages (`mean_tokens_full` and `mean_tokens`).
+  - Blank means not recorded. `results/holdout_20_baseline_no_retry` was run before this, so it has no full count and can't be given one afterwards.
+  - Like `requests_total`, it covers only the attempt that finished, not attempts restarted after a 429 or 503.
+  - An unfinished run saved without this field can't be resumed; use a new `--out` folder.
+  - `httpx` is now a normal dependency.
+- `--no-retry` in `ssic-eval`. The 65% holdout run had retry off, so the check needs it.
+- `Gold primary` and `Gold secondary` columns in `data/holdout_20_new.xlsx`, copied from `results/results_gemini-3.5_t0_20_new.xlsx`.
+
+**Checked**
+- `classify.py` and `baseline.py` sent identical requests and gave the same results on fake Gemini replies. Tests pin the two system prompts by hash.
+- Real run on the holdout (rules on, no retry, temperature 0), saved in `results/holdout_20_baseline_no_retry`: primary 65% (13/20, 95% CI 43% to 82%), primary or secondary 85%, valid 85%. These match the recorded run, and 18 of 20 rows gave the same outcome.
+
+**To sort out in step 3**
+- The 3 invalid rows (107, 112, 114) all stopped at 10 API requests, the SDK's limit for one call, while still searching, so they never gave an answer. The finder uses the same tool and could hit this too. Options: raise the limit, ask for fewer searches, or use the retry to ask for an answer from what was found.
+
+**To do in step 4**
+- `pipeline.py` must wrap the finder and ranker calls in one `track_tokens()` block and fill in `tokens_full`, so both agents can be compared on it. Don't compare them on `tokens_finder + tokens_ranker`, which undercounts calls that use tools.
+
+**To do in step 5**
+- Add the two gold columns to `data/ssic_description_tagged_50.xlsx`. `ssic-eval` can't read it without them.
+
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.
-- Fresh clone: `pip install -e .` (or `uv sync`), then `ssic-eval --set data/holdout_20_new.xlsx --agent baseline` reproduces about 65%, which shows the refactor didn't change behaviour.
+- Fresh clone: `pip install -e .` (or `uv sync`), then `ssic-eval --set data/holdout_20_new.xlsx --agent baseline --no-retry` reproduces about 65%, which shows the refactor didn't change behaviour.
 - `ssic-eval --agent two_step` on the tune set writes rows with primary, secondary, reason and tokens, and writes `run.json` with the settings.
 - Interrupt a run (or force a `QuotaExhausted`) and rerun to check that it resumes without duplicate rows.
 

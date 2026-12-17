@@ -1,10 +1,12 @@
+import json
+
 import httpx
 import pandas as pd
 import pytest
 from google import genai
-from google.genai import types
 
 from ssic_agent.data import SsicIndex
+from ssic_agent.llm import http_options
 
 # Made-up wording; only the codes and sections need to look real.
 SSIC_ROWS = [
@@ -51,16 +53,19 @@ def _reply(parts, tokens):
 
 
 class FakeGemini:
-    """The real SDK client on a fake network: replies in order, counts requests."""
+    """The real SDK client on a fake network: replies in order, records requests."""
 
     def __init__(self, replies):
         self.requests = 0
+        self.sent = []  # the JSON body of each request
         self._replies = iter(replies)
-        http = httpx.Client(transport=httpx.MockTransport(self._answer))
         self.client = genai.Client(
-            api_key="fake", vertexai=False, http_options=types.HttpOptions(httpx_client=http)
+            api_key="fake",
+            vertexai=False,
+            http_options=http_options(transport=httpx.MockTransport(self._answer)),
         )
 
     def _answer(self, request):
         self.requests += 1
+        self.sent.append(json.loads(request.content))
         return httpx.Response(200, json=next(self._replies))

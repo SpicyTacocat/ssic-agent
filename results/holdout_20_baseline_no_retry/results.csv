@@ -1,0 +1,21 @@
+ID,status,primary,primary_section,secondary,secondary_section,reason,candidates,finder_retried,ranker_retried,seconds,tokens_finder,tokens_ranker,calls_finder,calls_ranker,requests_total,searches,calls_total
+101,ok,56112,I,,,,,False,False,12.58,1392,0,1,0,4,3,1
+102,ok,46302,G,,,,,False,False,26.43,1638,0,1,0,6,5,1
+103,ok,43210,F,,,,,False,False,8.69,1260,0,1,0,5,4,1
+104,ok,47721,G,,,,,False,False,32.72,1695,0,1,0,8,7,1
+105,ok,63112,K,,,,,False,False,10.91,458,0,1,0,2,1,1
+106,ok,46541,G,,,,,False,False,41.87,2055,0,1,0,10,9,1
+107,invalid,,,,,"Invalid SSIC, None",,False,False,21.26,4324,0,1,0,10,10,1
+108,ok,43301,F,,,,,False,False,12.0,816,0,1,0,5,4,1
+109,ok,46213,G,,,,,False,False,122.18,2552,0,1,0,9,8,1
+110,ok,62011,K,,,,,False,False,24.2,1804,0,1,0,4,3,1
+111,ok,50022,H,,,,,False,False,13.58,603,0,1,0,3,2,1
+112,invalid,,,,,"Invalid SSIC, None",,False,False,40.71,3389,0,1,0,10,10,1
+113,ok,78300,O,,,,,False,False,34.25,1505,0,1,0,6,5,1
+114,invalid,,,,,"Invalid SSIC, None",,False,False,41.85,5439,0,1,0,10,10,1
+115,ok,96040,T,,,,,False,False,14.72,864,0,1,0,3,2,1
+116,ok,46639,G,,,,,False,False,15.96,734,0,1,0,4,3,1
+117,ok,85100,Q,,,,,False,False,25.35,803,0,1,0,5,4,1
+118,ok,64202,L,,,,,False,False,13.18,1604,0,1,0,4,3,1
+119,ok,81211,O,,,,,False,False,14.85,948,0,1,0,3,2,1
+120,ok,52292,H,,,,,False,False,7.5,600,0,1,0,2,1,1
