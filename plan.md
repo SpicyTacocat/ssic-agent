@@ -117,7 +117,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 ## Order of work (one change at a time)
 1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests. **Done 15 Dec 2026, 43 tests passing.** See "Step 1: what changed from the plan".
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
-3. `finder.py` + tests.
+3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
 4. `ranker.py` + `pipeline.py` + tests.
 5. Tune on the tune set (50 rows + holdout 20) only.
 6. Delete `src/classify.py`; update the README with the one-command setup.
@@ -181,6 +181,34 @@ Where this section and the file descriptions above disagree, this section is rig
 
 **To do in step 5**
 - Add the two gold columns to `data/ssic_description_tagged_50.xlsx`. `ssic-eval` can't read it without them.
+
+## Step 3: what changed from the plan
+Where this section and the file descriptions above disagree, this section is right.
+
+**Changed**
+- **Prompts:** `FINDER_INSTRUCTION` and the retry feedback (`retry_message`) are in `finder.py`, not `prompts.py`.
+- **`find_candidates(description, *, client, index, settings)`**: the arguments after the description are keyword-only, as in the baseline. It doesn't wait out rate limits; `pipeline.py` wraps it in `with_backoff`.
+- **Retry feedback** says why the retry happened: the unknown codes by name, no usable candidates (an empty list or an unreadable reply), or the search limit.
+- **Keywords** from both answers are kept, without repeats.
+- **`schemas.py`** now has `Candidate` and `FinderResult`. One malformed code makes the whole reply unreadable, which triggers the retry. Gemini receives the 5-digit pattern in the schema, so this should be rare.
+
+**Added**
+- **Search limit:** this answers step 2's question about the SDK's 10-request limit, using the retry. If the model hits the limit while still searching, the retry first answers the unanswered search with "Not available: the search limit was reached", then asks for candidates from the searches already made. `FinderMeta.hit_limit` records it.
+- `FinderMeta`: `retried`, `hit_limit`, `seconds`, `tokens` (last request of each call only), `calls`, `requests`, `searches`, `dropped`.
+- `Settings.use_retry=False` turns the finder's retry off too.
+- `FakeGemini` records each request's URL path, so tests can check the model id.
+
+**Checked**
+- The retry goes on the same chat: a test checks that the retry request carries the first message and the model's own first reply. It fails if the retry is sent as a fresh `generate_content` call.
+- `filter_valid` drops unknown codes, removes repeats in order and takes titles from the SSIC table.
+- The finder prompt has none of the 4 ranking rules. Convention: any rules added to a prompt go under a "Rules for assigning" heading, which is what the test looks for.
+- Everything is checked on fake Gemini replies only. The real API was not called.
+
+**To check in step 5**
+- Whether the real Gemini API accepts the search-limit retry. Rows 107, 112 and 114 hit the limit in the baseline run, so they're the ones to watch.
+
+**To do in step 4**
+- `pipeline.py` puts `track_tokens()` inside `with_backoff`, so `tokens_full` covers only the attempt that finished, as `requests_total` does.
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.

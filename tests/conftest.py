@@ -58,6 +58,7 @@ class FakeGemini:
     def __init__(self, replies):
         self.requests = 0
         self.sent = []  # the JSON body of each request
+        self.paths = []  # the URL path of each request
         self._replies = iter(replies)
         self.client = genai.Client(
             api_key="fake",
@@ -68,4 +69,5 @@ class FakeGemini:
     def _answer(self, request):
         self.requests += 1
         self.sent.append(json.loads(request.content))
+        self.paths.append(request.url.path)
         return httpx.Response(200, json=next(self._replies))

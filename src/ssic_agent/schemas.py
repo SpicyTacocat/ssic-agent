@@ -2,7 +2,19 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
+
+
+class Candidate(BaseModel):
+    code: str = Field(pattern=r"^\d{5}$")
+    title: str
+
+
+class FinderResult(BaseModel):
+    """What the finder returns: the keywords it searched and every plausible code."""
+
+    keywords: list[str]
+    candidates: list[Candidate]  # may be empty; finder.py then retries
 
 
 class Classification(BaseModel):

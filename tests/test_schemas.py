@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from ssic_agent.schemas import Classification
+from ssic_agent.schemas import Candidate, Classification, FinderResult
 
 
 def make(**changes):
@@ -22,3 +22,12 @@ def test_tokens_full_is_blank_when_not_recorded():
 def test_unknown_status_is_rejected():
     with pytest.raises(ValidationError):
         make(status="maybe")
+
+
+def test_candidate_code_must_have_5_digits():
+    with pytest.raises(ValidationError):
+        Candidate(code="8230", title="Event organising")
+
+
+def test_finder_may_return_no_candidates():
+    assert FinderResult(keywords=["fair"], candidates=[]).candidates == []
