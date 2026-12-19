@@ -119,7 +119,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
 4. `ranker.py` + `pipeline.py` + tests.
-5. Tune on the tune set (50 rows + holdout 20) only.
+5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check".
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
 
@@ -209,6 +209,24 @@ Where this section and the file descriptions above disagree, this section is rig
 
 **To do in step 4**
 - `pipeline.py` puts `track_tokens()` inside `with_backoff`, so `tokens_full` covers only the attempt that finished, as `requests_total` does.
+
+## Finder recall check
+`scripts/try_finder.py` runs the finder alone on the first holdout rows, using the real API. It shows whether the gold primary reaches the ranker, which can only choose from the finder's candidates.
+
+- **Run:** `python scripts/try_finder.py --label before_fixes --rows 20`. Use a new label for each change. Running the same command again continues a stopped run.
+- **Saved:** one line per row in `results/finder_recall/<label>.csv`, and one line per finished run in `results/finder_recall/summary.csv`.
+- **Tracked together:** recall and candidates per row (mean and max). A finder that returns everything it sees gets high recall without being any better, and leaves more for the ranker to sort out.
+
+**First real run (19 Dec 2026, rows 101 to 103, before outputs were saved):** recall 2/3, with 3, 15 and 22 candidates, 4 to 6 requests a row, no retries and no unknown codes.
+- **103 missed its gold code `46595`** because no search returned it. The finder searched "security systems"; "security" would have found it.
+- **On 102 and 103 the finder returned every code it saw.** Broad words fill the list: "wholesale" has 102 matches, and the search returns the first 10 in table order.
+
+**Fixes in step 5, one at a time, with a recall check on all 20 rows before the first and after each:**
+1. **Search:** codes that match in the title come before codes that match only in the definition or example.
+   - Test: searching "security" returns the title-match codes before codes that match only in the definition.
+   - The baseline uses the same search tool, so this must be an option that only the finder turns on. Otherwise the 65% baseline changes.
+   - This won't fix 103 by itself: "security systems" still doesn't match `46595`.
+2. **Prompt:** search short, single-word product keywords ("security", not "security systems"), and return only codes that really fit.
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.
