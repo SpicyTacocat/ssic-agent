@@ -204,8 +204,8 @@ Where this section and the file descriptions above disagree, this section is rig
 - The finder prompt has none of the 4 ranking rules. Convention: any rules added to a prompt go under a "Rules for assigning" heading, which is what the test looks for.
 - Everything is checked on fake Gemini replies only. The real API was not called.
 
-**To check in step 5**
-- Whether the real Gemini API accepts the search-limit retry. Rows 107, 112 and 114 hit the limit in the baseline run, so they're the ones to watch.
+**Checked on the real API (20 Dec 2026)**
+- Gemini accepts the search-limit retry: all 5 rows that hit the limit got an answer. See "Finder recall check".
 
 **To do in step 4**
 - `pipeline.py` puts `track_tokens()` inside `with_backoff`, so `tokens_full` covers only the attempt that finished, as `requests_total` does.
@@ -221,12 +221,24 @@ Where this section and the file descriptions above disagree, this section is rig
 - **103 missed its gold code `46595`** because no search returned it. The finder searched "security systems"; "security" would have found it.
 - **On 102 and 103 the finder returned every code it saw.** Broad words fill the list: "wholesale" has 102 matches, and the search returns the first 10 in table order.
 
-**Fixes in step 5, one at a time, with a recall check on all 20 rows before the first and after each:**
+**Before any fixes (20 Dec 2026, all 20 rows, label `before_fixes`):** recall 17/20 (85%). The ranker can only choose from these candidates, so the two-step agent can score at most 85% on this set until the finder improves. The baseline scores 65%.
+- **Secondary code:** found in 12 of the 13 rows that have one (missed on 113).
+- **Candidates per row:** mean 14.55, median 14, max 46 (row 109).
+- **API requests per row:** mean 7.7, not counting attempts restarted after a 429 or 503.
+- **Search limit:** 5 rows hit it (104, 105, 107, 109, 119), and 3 of them still found the gold primary. They average 25 candidates, against 11 for the other rows. Of the baseline's three invalid rows, only 107 hit it again; 112 and 114 found their gold codes.
+
+**Why three rows missed** (final keywords replayed offline; no search returned the gold code):
+- **103 (`46595`, security equipment):** searched phrases like "security system". "security" finds it, in 6th place.
+- **107 (`85509`, training courses n.e.c.):** searched "tuition" and "school", but the table says "training courses".
+- **119 (`46499`, other household goods n.e.c.):** searched for cleaning supplies, which this catch-all code never mentions. "household" matches it, but in 21st place, and the search returns 10.
+
+**Fixes in step 5, one at a time, with a recall check on all 20 rows after each (the "before" run is done):**
 1. **Search:** codes that match in the title come before codes that match only in the definition or example.
    - Test: searching "security" returns the title-match codes before codes that match only in the definition.
    - The baseline uses the same search tool, so this must be an option that only the finder turns on. Otherwise the 65% baseline changes.
-   - This won't fix 103 by itself: "security systems" still doesn't match `46595`.
+   - This won't fix 103, 107 or 119 by itself, because their keywords don't match the gold codes. It does move `46499` from 21st to 10th for "household", so it could help 119 once the keywords improve.
 2. **Prompt:** search short, single-word product keywords ("security", not "security systems"), and return only codes that really fit.
+   - Short keywords should help 103, but not 107 or 119. Suggested addition: also try the official wording ("training courses" for tuition) and broader product groups, for the "n.e.c." codes.
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.

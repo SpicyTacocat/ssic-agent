@@ -1,0 +1,2 @@
+finished,label,model_id,found,rows,recall,mean_candidates,max_candidates,mean_requests,hit_limit
+2026-12-20T15:04:37+08:00,before_fixes,gemini-3.5-flash-lite,17,20,0.85,14.55,46,7.7,5
