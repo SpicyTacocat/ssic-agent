@@ -219,6 +219,7 @@ Where this section and the file descriptions above disagree, this section is rig
 - **primary == secondary** is rejected by `RankerResult` only, so `check_ranking` doesn't repeat it. The follow-up still names the problem.
 - **Rate limits:** the finder and the ranker each have their own `with_backoff`, with `track_tokens()` inside. A 429 or 503 in the ranker doesn't repeat the finder's searches.
 - **`invalid` status:** a row is invalid if the ranking is still wrong after the follow-up, even if only the secondary was wrong. Its candidates are kept, so recall can still be measured.
+  - Decided 21 Dec 2026: stay strict for now. If rows are often invalid only because of the secondary, consider keeping the primary and leaving the secondary empty, since the primary matters most.
 - **`log_run`** isn't in `pipeline.py`; `run_eval.py` already writes `run.json` (see step 2).
 - `Settings.use_retry=False` turns the ranker's follow-up off too.
 
@@ -257,6 +258,19 @@ Where this section and the file descriptions above disagree, this section is rig
    - This won't fix 103, 107 or 119 by itself, because their keywords don't match the gold codes. It does move `46499` from 21st to 10th for "household", so it could help 119 once the keywords improve.
 2. **Prompt:** search short, single-word product keywords ("security", not "security systems"), and return only codes that really fit.
    - Short keywords should help 103, but not 107 or 119. Suggested addition: also try the official wording ("training courses" for tuition) and broader product groups, for the "n.e.c." codes.
+
+## Two-step agent check
+`scripts/try_pipeline.py` runs the full two-step agent (`pipeline.classify`) on rows 101 to 103, using the real API, and prints the results without saving them.
+
+**First real run (21 Dec 2026):** primary 2/3, secondary 1/3. Every ranking was valid on the first try.
+- **101:** primary right (`56112`). The secondary was `47213` (retail of bakery products), where the gold label is `10712` (bakery manufacturing). Both readings of "selling bread, cakes" are reasonable, so this looks like a labelling judgement, not a bug.
+- **102:** primary right (`46302`), and no secondary, as in the gold labels.
+- **103:** this time the finder searched "security" and found the gold code `46595`, but the ranker swapped primary and secondary: it chose `43210` (electrical works) as primary, against rule 3 (lean towards the sales activity).
+
+**What this shows**
+- **The finder varies between runs** even at temperature 0: 103 missed its gold code in both finder runs, but found it here. One run of 3 rows proves little; compare on all 20 rows.
+- **A ranker problem, separate from the finder fixes:** the swap on 103. Watch whether it happens again on the 20 rows before changing the ranker prompt.
+- **503 waits cost more than `requests_total` shows.** On 103, five "High demand" waits each restarted the finder from scratch. The finished attempt shows 8 requests, but the failed ones used roughly 30 more. Only the finished attempt is counted, as planned, so the quota use is higher than the results show.
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.
