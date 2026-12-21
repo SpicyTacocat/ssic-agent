@@ -118,7 +118,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests. **Done 15 Dec 2026, 43 tests passing.** See "Step 1: what changed from the plan".
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
-4. `ranker.py` + `pipeline.py` + tests.
+4. `ranker.py` + `pipeline.py` + tests. **Done 20 Dec 2026, 150 tests passing.** See "Step 4: what changed from the plan". `ssic-eval` can't run the two-step agent yet.
 5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check".
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
@@ -209,6 +209,24 @@ Where this section and the file descriptions above disagree, this section is rig
 
 **To do in step 4**
 - `pipeline.py` puts `track_tokens()` inside `with_backoff`, so `tokens_full` covers only the attempt that finished, as `requests_total` does.
+
+## Step 4: what changed from the plan
+Where this section and the file descriptions above disagree, this section is right.
+
+**Changed**
+- **`rank(task, *, client, settings)`** takes a `RankerInput`, which needs at least one candidate. It returns no result if the answer is still wrong after the follow-up, and `RankerMeta.problems` says why.
+- **Prompts** are in `ranker.py`, not `prompts.py`. The 4 rules are word for word those of the baseline (a test compares them), and `use_rules=False` leaves them out.
+- **primary == secondary** is rejected by `RankerResult` only, so `check_ranking` doesn't repeat it. The follow-up still names the problem.
+- **Rate limits:** the finder and the ranker each have their own `with_backoff`, with `track_tokens()` inside. A 429 or 503 in the ranker doesn't repeat the finder's searches.
+- **`invalid` status:** a row is invalid if the ranking is still wrong after the follow-up, even if only the secondary was wrong. Its candidates are kept, so recall can still be measured.
+- **`log_run`** isn't in `pipeline.py`; `run_eval.py` already writes `run.json` (see step 2).
+- `Settings.use_retry=False` turns the ranker's follow-up off too.
+
+**Checked**
+- Everything is checked on fake Gemini replies only. The real API was not called.
+
+**To do before the first two-step eval run**
+- Add `"two_step": classify` to `AGENTS` in `run_eval.py`, with a test. Left out of step 4 on purpose.
 
 ## Finder recall check
 `scripts/try_finder.py` runs the finder alone on the first holdout rows, using the real API. It shows whether the gold primary reaches the ranker, which can only choose from the finder's candidates.

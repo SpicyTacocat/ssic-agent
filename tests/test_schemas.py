@@ -1,7 +1,13 @@
 import pytest
 from pydantic import ValidationError
 
-from ssic_agent.schemas import Candidate, Classification, FinderResult
+from ssic_agent.schemas import (
+    Candidate,
+    Classification,
+    FinderResult,
+    RankerInput,
+    RankerResult,
+)
 
 
 def make(**changes):
@@ -31,3 +37,17 @@ def test_candidate_code_must_have_5_digits():
 
 def test_finder_may_return_no_candidates():
     assert FinderResult(keywords=["fair"], candidates=[]).candidates == []
+
+
+def test_ranker_needs_at_least_one_candidate():
+    with pytest.raises(ValidationError):
+        RankerInput(description="trade fairs", candidates=[])
+
+
+def test_ranker_may_leave_the_secondary_empty():
+    assert RankerResult(primary="82304", secondary=None, reason="x").secondary is None
+
+
+def test_primary_and_secondary_must_differ():
+    with pytest.raises(ValidationError, match="must be different codes"):
+        RankerResult(primary="82304", secondary="82304", reason="x")

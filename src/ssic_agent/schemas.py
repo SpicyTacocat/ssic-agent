@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 class Candidate(BaseModel):
@@ -15,6 +15,27 @@ class FinderResult(BaseModel):
 
     keywords: list[str]
     candidates: list[Candidate]  # may be empty; finder.py then retries
+
+
+class RankerInput(BaseModel):
+    """What the ranker is given: the activity and the finder's valid candidates."""
+
+    description: str
+    candidates: list[Candidate] = Field(min_length=1)
+
+
+class RankerResult(BaseModel):
+    """What the ranker returns. ranker.py checks that the codes are candidates."""
+
+    primary: str
+    secondary: str | None  # None when the business has only one activity
+    reason: str
+
+    @model_validator(mode="after")
+    def _codes_differ(self):
+        if self.primary == self.secondary:
+            raise ValueError("primary and secondary must be different codes")
+        return self
 
 
 class Classification(BaseModel):
