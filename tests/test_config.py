@@ -22,3 +22,10 @@ def test_as_dict_can_be_saved_as_json():
     assert saved["model_id"] == "model-a"
     assert saved["ranker_model_id"] == "model-a"
     assert saved["temperature"] == 0.5
+
+def test_config_defaults_are_correct():
+    settings = Settings()
+
+    assert settings.use_rules == True
+    assert settings.use_retry == True
+    assert settings.temperature == 0.0
