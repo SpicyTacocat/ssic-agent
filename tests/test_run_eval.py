@@ -275,4 +275,5 @@ def test_main_can_turn_the_retry_off(monkeypatch, tmp_path, ssic_table, eval_pat
     settings = json.loads((out / "run.json").read_text())["settings"]
     assert settings["use_retry"] is False
     assert settings["use_rules"] is True
+    assert settings["title_first"] is False
     assert settings["temperature"] == 0.0

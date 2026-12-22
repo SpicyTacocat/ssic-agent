@@ -1,5 +1,6 @@
 import pytest
 from conftest import FakeGemini, search_reply, text_reply
+from test_tools import ORDER_INDEX
 
 from ssic_agent.config import Settings
 from ssic_agent.finder import FINDER_INSTRUCTION, filter_valid, find_candidates
@@ -177,3 +178,16 @@ def test_retry_after_the_search_limit_answers_the_last_search(index):
     assert meta.hit_limit is True
     assert meta.searches == 10
     assert meta.requests == gemini.requests == 11
+
+
+@pytest.mark.parametrize(
+    ("title_first", "order"),
+    [(False, ["00001", "00002", "00003"]), (True, ["00003", "00002", "00001"])],
+)
+def test_search_order_follows_the_title_first_setting(title_first, order):
+    gemini = FakeGemini([search_reply("sale"), answer("00003")])
+
+    find(gemini, ORDER_INDEX, title_first=title_first)
+
+    result = last_user_turn(gemini.sent[1])["parts"][0]["functionResponse"]["response"]["result"]
+    assert [row["SSIC_5D"] for row in result] == order

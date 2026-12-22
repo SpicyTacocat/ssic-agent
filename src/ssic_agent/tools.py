@@ -8,12 +8,15 @@ NO_MATCH = "No matching SSIC 5-digit codes found, try a broader word"
 
 
 def make_search_tool(
-    index: SsicIndex, limit: int, log: list[dict] | None = None
+    index: SsicIndex, limit: int, log: list[dict] | None = None, *, title_first: bool = False
 ) -> Callable[[str], list[dict]]:
     """Build search_ssic_code for one SSIC table.
 
     Pass a list as log to record the keyword and returned codes of each search.
     Use a new list for each description.
+    With title_first, title matches come first, then definition, then example
+    matches, each in table order, before the limit is applied. Otherwise all
+    matches are in table order.
     """
     table = index.table
 
@@ -24,12 +27,16 @@ def make_search_tool(
         Use this function when requested for the SSIC 5-digit codes based on a keyword search.
         Returns a dictionary of SSIC 5-digit codes that match the provided keyword in their title, definition, or example.
         '''
-        print(keyword)
-        matches = table.loc[
-            table["Title"].str.contains(keyword, case=False, na=False, regex=False)
-            | table["Definition"].str.contains(keyword, case=False, na=False, regex=False)
-            | table["Example"].str.contains(keyword, case=False, na=False, regex=False)
-        ].head(limit)
+        in_title, in_definition, in_example = (
+            table[column].str.contains(keyword, case=False, na=False, regex=False)
+            for column in ("Title", "Definition", "Example")
+        )
+        matches = table.loc[in_title | in_definition | in_example]
+        if title_first:
+            # 0 = in the title, 1 = in the definition only, 2 = in the example only
+            group = (~in_title).astype(int) + (~in_title & ~in_definition).astype(int)
+            matches = matches.loc[group[matches.index].sort_values(kind="stable").index]
+        matches = matches.head(limit)
 
         if log is not None:
             log.append({"keyword": keyword, "codes": matches["SSIC_5D"].tolist()})

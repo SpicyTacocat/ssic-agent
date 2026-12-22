@@ -77,7 +77,11 @@ def find_candidates(
         config=types.GenerateContentConfig(
             temperature=settings.temperature,
             system_instruction=FINDER_INSTRUCTION,
-            tools=[make_search_tool(index, settings.search_limit, searches)],
+            tools=[
+                make_search_tool(
+                    index, settings.search_limit, searches, title_first=settings.title_first
+                )
+            ],
             response_mime_type="application/json",
             response_schema=FinderResult,
         ),

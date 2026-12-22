@@ -2,6 +2,7 @@ import hashlib
 
 import pytest
 from conftest import FakeGemini, search_reply, text_reply
+from test_tools import ORDER_INDEX
 
 from ssic_agent.baseline import classify_baseline
 from ssic_agent.config import Settings
@@ -123,3 +124,16 @@ def test_no_retry_when_the_setting_is_off(index):
 
     assert result.status == "invalid"
     assert result.calls_total == 1
+
+
+@pytest.mark.parametrize(
+    ("title_first", "order"),
+    [(False, ["00001", "00002", "00003"]), (True, ["00003", "00002", "00001"])],
+)
+def test_search_order_follows_the_title_first_setting(title_first, order):
+    gemini = FakeGemini([search_reply("sale"), text_reply('{"code": "00003"}')])
+
+    classify(gemini, ORDER_INDEX, title_first=title_first)
+
+    result = gemini.sent[1]["contents"][-1]["parts"][0]["functionResponse"]["response"]["result"]
+    assert [row["SSIC_5D"] for row in result] == order

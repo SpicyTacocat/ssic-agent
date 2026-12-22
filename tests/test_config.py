@@ -29,3 +29,4 @@ def test_config_defaults_are_correct():
     assert settings.use_rules == True
     assert settings.use_retry == True
     assert settings.temperature == 0.0
+    assert settings.title_first is False

@@ -55,7 +55,11 @@ def _classify_once(
         system_instruction=(
             INSTRUCTION_WITH_RULES if settings.use_rules else INSTRUCTION_WITHOUT_RULES
         ),
-        tools=[make_search_tool(index, settings.search_limit, searches)],
+        tools=[
+            make_search_tool(
+                index, settings.search_limit, searches, title_first=settings.title_first
+            )
+        ],
         response_mime_type="application/json",
         response_schema=SSICResult,
     )
