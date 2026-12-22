@@ -41,10 +41,10 @@ def candidate_recall(df: pd.DataFrame) -> dict[str, float]:
         return {"primary": math.nan, "secondary": math.nan, "both": math.nan}
     found = df["candidates"].fillna("").str.split(";")
     has_primary = pd.Series(
-        [gold in codes for gold, codes in zip(df["Gold primary"], found)], index=df.index
+        [gold in codes for gold, codes in zip(df["Gold primary"], found, strict=True)], index=df.index
     )
     has_secondary = pd.Series(
-        [gold in codes for gold, codes in zip(df["Gold secondary"], found)], index=df.index
+        [gold in codes for gold, codes in zip(df["Gold secondary"], found, strict=True)], index=df.index
     )
     with_secondary = df["Gold secondary"].notna()
     return {

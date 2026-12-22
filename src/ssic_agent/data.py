@@ -20,9 +20,10 @@ class SsicIndex:
 
     def __init__(self, table: pd.DataFrame):
         self.table = table
+        assert table["SSIC_5D"].is_unique, "Duplicate SSIC codes in the table: check the data file"
         self.valid_codes = frozenset(table["SSIC_5D"])
-        self._sections = dict(zip(table["SSIC_5D"], table["Section"]))
-        self._titles = dict(zip(table["SSIC_5D"], table["Title"]))
+        self._sections = dict(zip(table["SSIC_5D"], table["Section"], strict=True))
+        self._titles = dict(zip(table["SSIC_5D"], table["Title"], strict=True))
 
     def section(self, code: str) -> str:
         """Return the section letter for a code, or "No Matching Section"."""

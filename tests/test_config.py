@@ -26,7 +26,7 @@ def test_as_dict_can_be_saved_as_json():
 def test_config_defaults_are_correct():
     settings = Settings()
 
-    assert settings.use_rules == True
-    assert settings.use_retry == True
+    assert settings.use_rules is True
+    assert settings.use_retry is True
     assert settings.temperature == 0.0
     assert settings.title_first is False

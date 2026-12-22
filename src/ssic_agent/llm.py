@@ -81,7 +81,7 @@ def with_backoff(fn: Callable[[], T], settings: Settings) -> T:
             if e.code == 429:
                 delay = get_retry_delay(e)
                 if delay > settings.max_wait:
-                    raise QuotaExhausted(f"Quota exhausted, retry in {delay/3600:.1f} h. Save progress and rerun later.")
+                    raise QuotaExhausted(f"Quota exhausted, retry in {delay/3600:.1f} h. Save progress and rerun later.") from e
                 print(f"Rate limit exceeded. Retrying in {delay:.1f} seconds...")
                 time.sleep(delay)
             elif e.code == 503:
