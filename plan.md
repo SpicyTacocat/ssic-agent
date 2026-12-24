@@ -232,8 +232,12 @@ Where this section and the file descriptions above disagree, this section is rig
 ## Finder recall check
 `scripts/try_finder.py` runs the finder alone on the first holdout rows, using the real API. It shows whether the gold primary reaches the ranker, which can only choose from the finder's candidates.
 
-- **Run:** `python scripts/try_finder.py --label before_fixes --rows 20`. Use a new label for each change. Running the same command again continues a stopped run.
-- **Saved:** one line per row in `results/finder_recall/<label>.csv`, and one line per finished run in `results/finder_recall/summary.csv`.
+- **Run:** `python scripts/try_finder.py --title-first off` or `--title-first on` (all 20 rows by default; `--rows` uses fewer). Each command starts the next run for that setting, numbered from 1. If a run stops early, the same command continues it.
+- **Saved** in `results/finder_recall/` (changed 24 Dec 2026; `--label` is gone):
+  - `finder_recall_title_first_<on|off>_run<N>.csv`: one line per row, with `title_first`, and `attempts`, `waits_429` and `waits_503`, counting the attempts restarted after a rate limit or a 503.
+  - `finder_recall_title_first_<on|off>_run<N>.json`: the settings, eval set, number of rows, git commit, and start and finish times.
+  - `summary_title_first.csv`: one line per finished run. At the end, the script also prints the mean recall over all finished runs for each setting.
+- **`before_fixes` is "off" run 1.** `before_fixes.csv` and `summary.csv` are kept as they were. `finder_recall_title_first_off_run1.*` was rebuilt from them on 24 Dec 2026, with attempts counted from the run's console output (38 over 20 rows); its `.json` explains this, and has no start time.
 - **Tracked together:** recall and candidates per row (mean and max). A finder that returns everything it sees gets high recall without being any better, and leaves more for the ranker to sort out.
 
 **First real run (19 Dec 2026, rows 101 to 103, before outputs were saved):** recall 2/3, with 3, 15 and 22 candidates, 4 to 6 requests a row, no retries and no unknown codes.

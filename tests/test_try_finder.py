@@ -1,9 +1,12 @@
 import contextlib
+import json
 
 import pandas as pd
 import pytest
 import try_finder
+from google.genai import errors
 
+from ssic_agent import llm
 from ssic_agent.finder import FinderMeta
 from ssic_agent.llm import QuotaExhausted
 from ssic_agent.schemas import Candidate, FinderResult
@@ -14,77 +17,132 @@ ROWS = [
     ("3", "clothes shop", "47719", None),
 ]
 FOUND = {"trade fairs": ["82304"], "spinach farm": ["46900", "47719", "62011"], "clothes shop": []}
+BUSY = errors.APIError(503, {"error": {"message": "busy"}})
 
 
 @pytest.fixture
 def run(monkeypatch, tmp_path, ssic_table):
-    """Run the script with a fake finder; returns the descriptions it was given."""
+    """Run the script with a fake finder; returns the settings it was given, per row."""
     columns = ["ID", "Business Activity Description", "Gold primary", "Gold secondary"]
     pd.DataFrame(ROWS, columns=columns).to_excel(tmp_path / "set.xlsx", index=False)
     monkeypatch.setattr(try_finder, "EVAL_PATH", tmp_path / "set.xlsx")
     monkeypatch.setattr(try_finder, "OUT_DIR", tmp_path / "out")
     monkeypatch.setattr(try_finder, "load_ssic", lambda path: ssic_table)
     monkeypatch.setattr(try_finder, "make_client", contextlib.nullcontext)
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: None)
 
     def _run(*args, answers=FOUND):
-        seen = []
+        seen = {}
+        failures = {k: list(v) for k, v in answers.items() if isinstance(v, tuple)}
 
-        def fake_finder(description, **kwargs):
-            seen.append(description)
+        def fake_finder(description, *, settings, **kwargs):
+            seen[description] = settings
+            if failures.get(description):
+                raise failures[description].pop(0)
             if isinstance(answers[description], Exception):
                 raise answers[description]
-            candidates = [Candidate(code=c, title="x") for c in answers[description]]
+            codes = answers[description] if description not in failures else ["82304"]
+            candidates = [Candidate(code=c, title="x") for c in codes]
             return FinderResult(keywords=["k"], candidates=candidates), FinderMeta(requests=4)
 
         monkeypatch.setattr(try_finder, "find_candidates", fake_finder)
-        try_finder.main(list(args))
+        try_finder.main(["--rows", "3", *args])
         return seen
 
     return _run
 
 
+def out(tmp_path, name):
+    return tmp_path / "out" / name
+
+
 def read(tmp_path, name):
-    return pd.read_csv(tmp_path / "out" / name, dtype=str, keep_default_na=False)
+    return pd.read_csv(out(tmp_path, name), dtype=str, keep_default_na=False)
+
+
+def log(tmp_path, name):
+    return json.loads(out(tmp_path, name).read_text(encoding="utf-8"))
 
 
 def test_rows_are_saved_with_their_candidates(run, tmp_path):
-    run("--label", "a")
+    run("--title-first", "off")
 
-    rows = read(tmp_path, "a.csv")
+    rows = read(tmp_path, "finder_recall_title_first_off_run1.csv")
     assert rows["ID"].tolist() == ["1", "2", "3"]
     assert rows["Gold primary"].tolist() == ["82304", "01111", "47719"]
     assert rows["candidates"].tolist() == ["82304", "46900;47719;62011", ""]
     assert rows["n_candidates"].tolist() == ["1", "3", "0"]
     assert rows["gold_found"].tolist() == ["True", "False", "False"]
+    assert rows["title_first"].tolist() == ["False"] * 3
+    assert rows["attempts"].tolist() == ["1"] * 3
 
 
-def test_summary_tracks_recall_next_to_candidates_per_row(run, tmp_path, capsys):
-    run("--label", "a")
-    run("--label", "b", "--rows", "2")
+@pytest.mark.parametrize(("flag", "value"), [("on", True), ("off", False)])
+def test_title_first_reaches_the_finder_and_the_run_log(run, tmp_path, flag, value):
+    seen = run("--title-first", flag)
 
-    summary = read(tmp_path, "summary.csv")
-    assert summary["label"].tolist() == ["a", "b"]
-    assert summary["found"].tolist() == ["1", "1"]
-    assert summary["rows"].tolist() == ["3", "2"]
-    assert summary["recall"].tolist() == ["0.333", "0.5"]
-    assert summary["mean_candidates"].tolist() == ["1.33", "2.0"]
-    assert summary["max_candidates"].tolist() == ["3", "3"]
-    assert summary["mean_requests"].tolist() == ["4.0", "4.0"]
-    assert "Recall: 1/2, candidates per row: mean 2.0, max 3" in capsys.readouterr().out
+    assert {settings.title_first for settings in seen.values()} == {value}
+    saved = log(tmp_path, f"finder_recall_title_first_{flag}_run1.json")
+    assert saved["settings"]["title_first"] is value
+    assert saved["rows"] == 3
+    assert saved["started"] and saved["finished"]
 
 
-def test_stopped_run_continues_where_it_left_off(run, tmp_path):
-    run("--label", "a", answers=FOUND | {"spinach farm": QuotaExhausted("later")})
-    assert not (tmp_path / "out" / "summary.csv").exists()
+def test_each_finished_run_gets_the_next_number_per_setting(run, tmp_path):
+    run("--title-first", "off")
+    run("--title-first", "off")
+    run("--title-first", "on")
 
-    seen = run("--label", "a")
+    names = sorted(path.name for path in (tmp_path / "out").glob("*.json"))
+    assert names == [
+        "finder_recall_title_first_off_run1.json",
+        "finder_recall_title_first_off_run2.json",
+        "finder_recall_title_first_on_run1.json",
+    ]
 
-    assert seen == ["spinach farm", "clothes shop"]
-    assert read(tmp_path, "summary.csv")["rows"].tolist() == ["3"]
+
+def test_stopped_run_continues_under_the_same_number(run, tmp_path):
+    run("--title-first", "on", answers=FOUND | {"spinach farm": QuotaExhausted("later")})
+    assert "finished" not in log(tmp_path, "finder_recall_title_first_on_run1.json")
+
+    seen = run("--title-first", "on")
+
+    assert list(seen) == ["spinach farm", "clothes shop"]
+    assert read(tmp_path, "finder_recall_title_first_on_run1.csv")["ID"].tolist() == ["1", "2", "3"]
+    assert not out(tmp_path, "finder_recall_title_first_on_run2.json").exists()
 
 
-def test_finished_label_is_not_reused(run):
-    run("--label", "a")
+def test_attempts_count_the_restarts_after_a_503(run, tmp_path):
+    run("--title-first", "off", answers=FOUND | {"trade fairs": (BUSY,)})
 
-    with pytest.raises(SystemExit, match="already finished"):
-        run("--label", "a")
+    rows = read(tmp_path, "finder_recall_title_first_off_run1.csv")
+    assert rows[["attempts", "waits_429", "waits_503"]].values.tolist()[0] == ["2", "0", "1"]
+    assert rows["attempts"].tolist()[1:] == ["1", "1"]
+
+
+def test_summary_has_one_line_per_finished_run(run, tmp_path, capsys):
+    run("--title-first", "off")
+    run("--title-first", "on", answers=FOUND | {"spinach farm": ["01111"]})
+
+    summary = read(tmp_path, "summary_title_first.csv")
+    assert summary["run"].tolist() == [
+        "finder_recall_title_first_off_run1",
+        "finder_recall_title_first_on_run1",
+    ]
+    assert summary["title_first"].tolist() == ["False", "True"]
+    assert summary["run_number"].tolist() == ["1", "1"]
+    assert summary["found"].tolist() == ["1", "2"]
+    assert summary["recall"].tolist() == ["0.333", "0.667"]
+    assert summary["mean_candidates"].tolist() == ["1.33", "0.67"]
+    assert summary["mean_attempts"].tolist() == ["1.0", "1.0"]
+    printed = capsys.readouterr().out
+    assert "Recall: 2/3, candidates per row: mean 0.67, max 1" in printed
+    assert "title_first off: mean recall 0.333 over 1 run" in printed
+    assert "title_first on: mean recall 0.667 over 1 run" in printed
+
+
+def test_unfinished_run_with_other_settings_is_refused(run, tmp_path):
+    run("--title-first", "off", answers=FOUND | {"spinach farm": QuotaExhausted("later")})
+
+    with pytest.raises(SystemExit, match="different settings"):
+        try_finder.main(["--title-first", "off", "--rows", "2"])

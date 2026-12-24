@@ -1,0 +1,19 @@
+{
+  "settings": {
+    "model_id": "gemini-3.5-flash-lite",
+    "ranker_model_id": "gemini-3.5-flash-lite",
+    "temperature": 0.0,
+    "max_wait": 120,
+    "max_attempts": 10,
+    "search_limit": 10,
+    "title_first": false,
+    "ssic_path": "data/ssic2025-cleaned.xlsx",
+    "use_rules": true,
+    "use_retry": true
+  },
+  "eval_path": "data/holdout_20_new.xlsx",
+  "rows": 20,
+  "git_commit": "faca93031f8939e5c67e6ab2ca87bdfc728047a1",
+  "finished": "2026-12-20T15:04:37+08:00",
+  "note": "Rebuilt on 24 Dec 2026 from before_fixes.csv (the 20 Dec run, made with the --label version of try_finder.py, before title_first existed; the same as title_first off). attempts, waits_429 and waits_503 were counted from that run's console output. Settings are the defaults then, which match today's with title_first false. The start time wasn't recorded."
+}
