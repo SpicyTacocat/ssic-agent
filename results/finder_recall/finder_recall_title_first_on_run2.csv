@@ -1,0 +1,3 @@
+ID,Business Activity Description,Gold primary,Gold secondary,gold_found,n_candidates,candidates,keywords,calls,requests,searches,retried,hit_limit,dropped,title_first,attempts,waits_429,waits_503
+101,"operation of a small bakery cafe selling bread, cakes and coffee to walk-in customers",56112,10712,True,17,10712;10719;46304;47213;10711;28251;56112;10762;10763;46223;56122;68103;68104;10761;27501;56123;56140,bakery;cafe;coffee,1,4,3,False,False,,True,1,0,0
+102,import and wholesale distribution of frozen seafood to restaurants and hotels,46302,,True,15,10200;46302;47212;10795;28251;46100;46211;46212;46213;46219;46221;46222;46223;46224;46225,seafood;wholesale,1,9,8,False,False,,True,2,0,1

@@ -1,0 +1,19 @@
+{
+  "settings": {
+    "model_id": "gemini-3.5-flash-lite",
+    "ranker_model_id": "gemini-3.5-flash-lite",
+    "temperature": 0.0,
+    "max_wait": 120,
+    "max_attempts": 10,
+    "search_limit": 10,
+    "title_first": false,
+    "ssic_path": "data/ssic2025-cleaned.xlsx",
+    "use_rules": true,
+    "use_retry": true
+  },
+  "eval_path": "data/holdout_20_new.xlsx",
+  "rows": 20,
+  "git_commit": "4696ffcfd68c12e4faf1da70d1041d85b9acc712",
+  "started": "2026-12-24T19:58:21+08:00",
+  "finished": "2026-12-24T20:23:53+08:00"
+}

@@ -1,2 +1,4 @@
 finished,run,title_first,run_number,model_id,found,rows,recall,mean_candidates,max_candidates,mean_requests,mean_attempts,hit_limit
 2026-12-20T15:04:37+08:00,finder_recall_title_first_off_run1,False,1,gemini-3.5-flash-lite,17,20,0.85,14.55,46,7.7,1.9,5
+2026-12-24T18:30:02+08:00,finder_recall_title_first_on_run1,True,1,gemini-3.5-flash-lite,16,20,0.8,13.4,36,7.4,2.25,5
+2026-12-24T20:23:53+08:00,finder_recall_title_first_off_run2,False,2,gemini-3.5-flash-lite,17,20,0.85,12.3,27,7.75,2.1,6
