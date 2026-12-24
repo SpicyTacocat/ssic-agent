@@ -45,6 +45,7 @@ def test_title_for_a_known_code(index):
 def test_title_for_an_unknown_code(index):
     assert index.title("99999") == "No Matching Title"
 
+
 def test_duplicate_codes_are_refused(ssic_table):
     doubled = pd.concat([ssic_table, ssic_table.head(1)])
     with pytest.raises(AssertionError, match="Duplicate SSIC codes"):
