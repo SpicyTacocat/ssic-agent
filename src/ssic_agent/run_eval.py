@@ -1,6 +1,7 @@
 """The eval command: run an agent on a labelled set, or compare two runs.
 
 ssic-eval --set data/holdout_20_new.xlsx --agent baseline
+ssic-eval --set data/holdout_20_new.xlsx --agent two_step
 ssic-eval --compare results/run_a results/run_b
 """
 
@@ -18,9 +19,10 @@ from ssic_agent.baseline import classify_baseline
 from ssic_agent.config import Settings
 from ssic_agent.data import SsicIndex, load_ssic
 from ssic_agent.llm import make_client
+from ssic_agent.pipeline import classify
 from ssic_agent.schemas import Classification
 
-AGENTS = {"baseline": classify_baseline}
+AGENTS = {"baseline": classify_baseline, "two_step": classify}
 
 DESCRIPTION = "Business Activity Description"
 GOLD = ["Gold primary", "Gold secondary"]

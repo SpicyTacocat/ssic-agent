@@ -118,7 +118,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 1. `pyproject.toml`, package skeleton, `config`/`data`/`tools`/`llm` moved out of `classify.py` with no change in behaviour, plus their tests. **Done 15 Dec 2026, 43 tests passing.** See "Step 1: what changed from the plan".
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
-4. `ranker.py` + `pipeline.py` + tests. **Done 20 Dec 2026, 150 tests passing.** See "Step 4: what changed from the plan". `ssic-eval` can't run the two-step agent yet.
+4. `ranker.py` + `pipeline.py` + tests. **Done 20 Dec 2026, 150 tests passing.** See "Step 4: what changed from the plan". `ssic-eval --agent two_step` works since 26 Dec 2026.
 5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check".
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
@@ -227,7 +227,7 @@ Where this section and the file descriptions above disagree, this section is rig
 - Everything is checked on fake Gemini replies only. The real API was not called.
 
 **To do before the first two-step eval run**
-- Add `"two_step": classify` to `AGENTS` in `run_eval.py`, with a test. Left out of step 4 on purpose.
+- ~~Add `"two_step": classify` to `AGENTS` in `run_eval.py`, with a test. Left out of step 4 on purpose.~~ **Done 26 Dec 2026, 174 tests passing.** Two tests in `test_run_eval.py`: `ssic-eval --agent two_step` runs the real two-step agent, and both agents log the same settings in `run.json`.
 
 ## Finder recall check
 `scripts/try_finder.py` runs the finder alone on the first holdout rows, using the real API. It shows whether the gold primary reaches the ranker, which can only choose from the finder's candidates.

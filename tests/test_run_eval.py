@@ -277,3 +277,48 @@ def test_main_can_turn_the_retry_off(monkeypatch, tmp_path, ssic_table, eval_pat
     assert settings["use_rules"] is True
     assert settings["title_first"] is False
     assert settings["temperature"] == 0.0
+
+
+def found(*codes):
+    """A finder reply listing these codes as candidates."""
+    candidates = [{"code": code, "title": "x"} for code in codes]
+    return text_reply(json.dumps({"keywords": ["x"], "candidates": candidates}))
+
+
+def ranked(primary):
+    """A ranker reply choosing this primary code, with no secondary."""
+    return text_reply(json.dumps({"primary": primary, "secondary": None, "reason": "best fit"}))
+
+
+def test_main_runs_the_real_two_step_agent_and_reports(
+    monkeypatch, tmp_path, ssic_table, eval_path, capsys
+):
+    replies = []
+    for code in ALL_RIGHT.values():  # one finder reply, then one ranker reply, per row
+        replies += [found(code, "70201"), ranked(code)]
+    gemini = FakeGemini(replies)
+    monkeypatch.setattr(run_eval, "make_client", lambda: gemini.client)
+    monkeypatch.setattr(run_eval, "load_ssic", lambda path: ssic_table)
+    out = tmp_path / "out"
+
+    run_eval.main(["--set", str(eval_path), "--agent", "two_step", "--out", str(out)])
+
+    assert "Primary accuracy: 100.0%" in capsys.readouterr().out
+    assert gemini.requests == 6
+    assert json.loads((out / "run.json").read_text())["agent"] == "two_step"
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-retry"]])
+def test_both_agents_log_the_same_settings(monkeypatch, tmp_path, ssic_table, eval_path, flags):
+    monkeypatch.setattr(run_eval, "make_client", lambda: FakeGemini([]).client)
+    monkeypatch.setattr(run_eval, "load_ssic", lambda path: ssic_table)
+    logs = {}
+    for agent in ["baseline", "two_step"]:
+        monkeypatch.setitem(run_eval.AGENTS, agent, FakeAgent(ALL_RIGHT))
+        out = tmp_path / agent
+        run_eval.main(["--set", str(eval_path), "--agent", agent, *flags, "--out", str(out)])
+        logs[agent] = json.loads((out / "run.json").read_text())
+
+    assert logs["baseline"]["settings"] == logs["two_step"]["settings"]
+    assert logs["baseline"]["agent"] == "baseline"
+    assert logs["two_step"]["agent"] == "two_step"
