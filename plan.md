@@ -119,7 +119,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
 4. `ranker.py` + `pipeline.py` + tests. **Done 20 Dec 2026, 150 tests passing.** See "Step 4: what changed from the plan". `ssic-eval --agent two_step` works since 26 Dec 2026.
-5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check".
+5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check". **In progress.** Title-first search tried 24 Dec (no gain, kept off). Next: all-words search match. See "Step 5 progress".
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
 
@@ -275,6 +275,56 @@ Where this section and the file descriptions above disagree, this section is rig
 - **The finder varies between runs** even at temperature 0: 103 missed its gold code in both finder runs, but found it here. One run of 3 rows proves little; compare on all 20 rows.
 - **A ranker problem, separate from the finder fixes:** the swap on 103. Watch whether it happens again on the 20 rows before changing the ranker prompt.
 - **503 waits cost more than `requests_total` shows.** On 103, five "High demand" waits each restarted the finder from scratch. The finished attempt shows 8 requests, but the failed ones used roughly 30 more. Only the finished attempt is counted, as planned, so the quota use is higher than the results show.
+
+## Step 5 progress
+
+**Title-first search (24 Dec 2026, finder alone, 20 holdout rows):** recall off 17/20, on 16/20.
+- Paired: 0 rows gained, 1 lost (116). Both settings missed 103, 107 and 119.
+- 116 lost because the model searched different keywords on the "on" run (long phrases such as "wholesale construction materials"), not because of the reordering. That is run-to-run noise.
+- Candidates per row: median 14 (off) vs 12.5 (on).
+- **Decision:** keep `title_first=False` (the default). No evidence it helps. The switch stays, so nothing needs undoing.
+
+**Wiring test (24 Dec 2026):** `test_search_order_follows_the_title_first_setting` checks what Gemini receives in the function response. It fails when `title_first=settings.title_first` is removed from `finder.py`. 167 tests passing.
+
+**Two-step vs baseline (26 Dec 2026, holdout 20, same settings: rules on, retry on, title_first off, temperature 0):**
+
+| | Baseline, retry off (16 Dec) | Baseline, retry on | Two-step |
+|---|---|---|---|
+| Primary accuracy | 65% | 75% (95% CI 53-89%) | 65% (95% CI 43-82%) |
+| Primary or secondary | 100% | 90% | 85% |
+| Valid rate | 85% | 95% | 100% |
+| API requests per row | - | 6.8 | 8.2 |
+| Tokens per row (every request) | - | 8,536 | 12,239 |
+
+- Paired: only the baseline right on 3 rows (106, 109, 114), only two-step right on 1 (113). McNemar p = 0.63, so no evidence either way on 20 rows.
+- Retry alone explains the baseline's gain over 16 Dec (fixed 112 and 114, broke nothing). **The fair baseline is now 75%.**
+- Two-step costs more (about 1.2 times the requests, 1.4 times the tokens). Its one clear gain is the 100% valid rate.
+
+**Two-step misses (7), sorted by cause:**
+
+| Row | Agent primary | Gold primary | Gold in candidates | Cause |
+|---|---|---|---|---|
+| 103 | 43292 | 46595 | No | Search miss: multi-word phrases ("security systems"); "supply" could have been read as wholesale |
+| 107 | 85609 | 85509 | No | Search miss: grey case; 856 is support other than teaching, so teaching goes to 855. The model doesn't compare codes in the same group |
+| 114 | 95120 | 47411 | No | Search miss (found on Thursday's run, so it varies) |
+| 119 | 81211 | 46499 | No | Search miss: multi-word phrase ("wholesale of household equipment"), and the reason shows the model also ignored rule 3 |
+| 106 | 46639 | 46541 | Yes | Ranking miss: wrong pick |
+| 109 | 46461 | 46213 | Yes | Ranking miss: swap |
+| 115 | 96040 | 82303 | Yes | Ranking miss: swap |
+
+- **5 of 7 misses are the wrong activity:** in 103, 114 and 119 the agent's primary is the gold secondary (the finder found only the side activity), and 109 and 115 are swaps.
+- **Rule 3 ignored twice** (103 in the 21 Dec smoke test, 119 here). Watch on the 50 rows; if it recurs, rule 3's wording in the ranker prompt is the next ranker fix.
+- `results.csv` saved candidates but not keywords, so Thursday's finder recall CSVs were used for the keyword review.
+
+**Next fix (chosen 27 Dec 2026): all-words search match.** A multi-word keyword matches a row when all its words appear, in any order (so "wholesale construction materials" finds "Wholesale of construction materials"). Behind a setting, off by default, tested offline. Evidence: 2 of the 3 reviewed search misses (103, 119) were multi-word phrases.
+
+**To do before the next eval run:**
+- Save `keywords` in the two-step results, with a test.
+- Run both agents on the 50 rows as well, for more power (20 rows can't separate a 10-point gap from noise).
+
+**Parked ideas (not now):**
+- **Check the neighbours:** in code, add the sibling codes (same 4-digit group) of each candidate, so the ranker compares within the group (from 107).
+- **Synonyms:** a small mapping in code, e.g. "supply" to "wholesale" (from 103).
 
 ## Verification
 - `pytest` passes offline; `ruff check .` is clean.

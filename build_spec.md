@@ -10,7 +10,7 @@ Turn the SSIC script into a two-step agent that picks the main activity correctl
 ## Done when
 - **Primary 5-digit code accuracy ≥ 80%** on a **new, untouched test set** (see Eval plan), with the 95% CI reported. With n ≈ 50, the CI is still about ±10 points, so report the interval and don't claim more than it supports.
 - **Valid rate ≥ 90%.**
-- **Baseline to beat:** current script = 65% on the holdout (n = 20).
+- **Baseline to beat:** one-step agent with retry on = **75%** on the holdout (n = 20, 26 Dec 2026). The earlier 65% was measured with retry off; both agents now run with the same settings.
 - The repo runs from a fresh clone with one command, and has tests that pass.
 
 ## Design
@@ -38,6 +38,9 @@ Turn the SSIC script into a two-step agent that picks the main activity correctl
   3. (optional, if quota allows) the same agent with a second model
 - **Metrics:** primary accuracy, "primary or secondary" match, valid rate, seconds and tokens per row.
 - Paired comparison of runs 1 and 2 with McNemar.
+- Both runs use the same settings (rules, retry, search options), so only the agent design differs.
+
+**Development result (26 Dec 2026, holdout 20, not the test set):** two-step 65% vs baseline 75% primary accuracy, McNemar p = 0.63 (no evidence either way). Two-step: 100% valid, but about 1.2 times the requests and 1.4 times the tokens. Of the 7 two-step misses, 4 were search misses (the gold code never reached the ranker) and 3 ranking misses; 5 of 7 picked the wrong activity. Details in plan.md, "Step 5 progress".
 
 ## Out of scope
 - Operating revenue and value-added amounts as inputs to the classification.
