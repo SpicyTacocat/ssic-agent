@@ -96,6 +96,7 @@ def _classify_once(
         primary=code if valid else None,
         primary_section=index.section(code) if valid else None,
         reason="" if valid else f"Invalid SSIC, {code}",
+        keywords=[search["keyword"] for search in searches],
         finder_retried=calls > 1,
         seconds=round(seconds, 2),
         tokens_finder=tokens,

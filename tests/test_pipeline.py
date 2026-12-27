@@ -45,6 +45,23 @@ def test_both_agents_fill_in_one_row(index):
     assert row.requests_total == gemini.requests == 3
     assert row.searches == 1
 
+
+def test_row_has_the_keywords_the_finder_searched(index):
+    gemini = FakeGemini(
+        [search_reply("security", "alarms"), found("82304", "70201"), ranked("82304")]
+    )
+
+    assert run(gemini, index).keywords == ["security", "alarms"]
+
+
+def test_no_candidates_row_still_has_its_keywords(index):
+    gemini = FakeGemini([search_reply("security"), found(), search_reply("alarms"), found()])
+
+    row = run(gemini, index)
+
+    assert row.status == "no_candidates"
+    assert row.keywords == ["security", "alarms"]
+
 def test_only_valid_candidates_reach_the_ranker(index):
     gemini = FakeGemini([found("82304", "99999", "70201"), ranked("82304")])
 

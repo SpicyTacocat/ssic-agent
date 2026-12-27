@@ -28,7 +28,7 @@ DESCRIPTION = "Business Activity Description"
 GOLD = ["Gold primary", "Gold secondary"]
 RESULTS_FILE = "results.csv"
 LOG_FILE = "run.json"
-TEXT_COLUMNS = ["ID", "primary", "secondary", "candidates", "reason"]
+TEXT_COLUMNS = ["ID", "primary", "secondary", "candidates", "keywords", "reason"]
 
 
 def load_eval_set(path) -> pd.DataFrame:
@@ -111,6 +111,7 @@ def _check_columns(out_dir: Path) -> None:
 def _save_row(out_dir: Path, row_id: str, result: Classification) -> None:
     fields = result.model_dump()
     fields["candidates"] = ";".join(result.candidates)
+    fields["keywords"] = ";".join(result.keywords)
     path = out_dir / RESULTS_FILE
     pd.DataFrame([{"ID": row_id, **fields}]).to_csv(
         path, mode="a", header=not path.exists(), index=False, encoding="utf-8"

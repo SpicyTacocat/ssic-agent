@@ -27,6 +27,7 @@ class FinderMeta:
     calls: int = 0  # send_message calls
     requests: int = 0  # API requests the SDK really sent
     searches: int = 0
+    searched: list[str] = field(default_factory=list)  # keywords, in search order
     dropped: list[str] = field(default_factory=list)  # codes not in the SSIC table
 
 
@@ -117,6 +118,7 @@ def find_candidates(
         meta.dropped += dropped
 
     meta.searches = len(searches)
+    meta.searched = [search["keyword"] for search in searches]
     meta.seconds = round(meta.seconds, 2)
     return FinderResult(keywords=list(dict.fromkeys(keywords)), candidates=kept), meta
 

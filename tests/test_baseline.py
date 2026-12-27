@@ -81,6 +81,26 @@ def test_unknown_code_is_retried_once_with_feedback(index):
     assert result.requests_total == 2
 
 
+def test_keywords_are_the_searches_in_order_retry_included(index):
+    gemini = FakeGemini(
+        [
+            search_reply("fair", "trade"),
+            text_reply(UNKNOWN),
+            search_reply("exhibition"),
+            text_reply(VALID),
+        ]
+    )
+
+    result = classify(gemini, index)
+
+    assert result.keywords == ["fair", "trade", "exhibition"]
+    assert result.searches == 3
+
+
+def test_keywords_are_empty_without_searches(index):
+    assert classify(FakeGemini([text_reply(VALID)]), index).keywords == []
+
+
 def test_tokens_full_covers_every_request(index):
     gemini = FakeGemini(
         [

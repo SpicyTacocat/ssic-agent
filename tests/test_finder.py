@@ -70,6 +70,16 @@ def test_valid_candidates_need_no_retry(index):
     assert meta.hit_limit is False
 
 
+def test_meta_records_the_keywords_really_searched(index):
+    # The finder's answer names other keywords; the search log is what really ran.
+    gemini = FakeGemini([search_reply("security", "alarms"), answer("82304", keywords=["fair"])])
+
+    result, meta = find(gemini, index)
+
+    assert meta.searched == ["security", "alarms"]
+    assert result.keywords == ["fair"]
+
+
 def test_some_unknown_codes_are_dropped_without_a_retry(index):
     gemini = FakeGemini([answer("82304", "99999")])
 

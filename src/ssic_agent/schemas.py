@@ -51,6 +51,7 @@ class Classification(BaseModel):
     secondary_section: str | None = None
     reason: str = ""
     candidates: list[str] = []  # the finder's valid codes; the baseline has none
+    keywords: list[str] = []  # every search_ssic_code keyword, in order, retries included
     finder_retried: bool = False
     ranker_retried: bool = False
     seconds: float

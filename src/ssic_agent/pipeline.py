@@ -29,6 +29,7 @@ def classify(
     )
     use = {
         "candidates": [c.code for c in found.candidates],
+        "keywords": finder.searched,
         "finder_retried": finder.retried,
         "tokens_finder": finder.tokens,
         "calls_finder": finder.calls,

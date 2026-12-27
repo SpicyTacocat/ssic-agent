@@ -47,7 +47,8 @@ class FakeAgent:
             tokens_full=50,
             calls_finder=1,
             requests_total=2,
-            searches=1,
+            searches=2,
+            keywords=["fair", "trade"],
         )
 
 
@@ -114,6 +115,13 @@ def test_run_saves_every_row_with_its_gold_labels(run, tmp_path):
     assert results["primary"].tolist() == ["82304", "01111", "47719"]
     assert results["Gold primary"].tolist() == ["82304", "01111", "47719"]
     assert results["calls_total"].tolist() == [1, 1, 1]
+
+
+def test_run_saves_the_keywords_as_text(run, tmp_path):
+    run(ALL_RIGHT)
+
+    results = run_eval.load_results(tmp_path / "out")
+    assert results["keywords"].tolist() == ["fair;trade"] * 3
 
 
 def test_run_resumes_without_repeating_rows(run, tmp_path):
