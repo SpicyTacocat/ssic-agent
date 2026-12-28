@@ -57,7 +57,11 @@ def _classify_once(
         ),
         tools=[
             make_search_tool(
-                index, settings.search_limit, searches, title_first=settings.title_first
+                index,
+                settings.search_limit,
+                searches,
+                title_first=settings.title_first,
+                all_words=settings.all_words,
             )
         ],
         response_mime_type="application/json",

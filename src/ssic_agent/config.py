@@ -13,6 +13,7 @@ class Settings:
     max_attempts: int = 10
     search_limit: int = 10  # most rows one search can return
     title_first: bool = False  # search lists title, then definition, then example matches
+    all_words: bool = False  # a multi-word keyword matches rows holding every word, in any field
     ssic_path: str = "data/ssic2025-cleaned.xlsx"  # relative to the repo root
     use_rules: bool = True  # False reproduces the no-rules experiments (steps 1-6)
     use_retry: bool = True  # False reproduces the no-retry experiments (steps 7-8)

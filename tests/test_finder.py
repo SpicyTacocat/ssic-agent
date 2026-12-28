@@ -1,6 +1,6 @@
 import pytest
 from conftest import FakeGemini, search_reply, text_reply
-from test_tools import ORDER_INDEX
+from test_tools import ORDER_INDEX, WORDS_INDEX
 
 from ssic_agent.config import Settings
 from ssic_agent.finder import FINDER_INSTRUCTION, filter_valid, find_candidates
@@ -201,3 +201,13 @@ def test_search_order_follows_the_title_first_setting(title_first, order):
 
     result = last_user_turn(gemini.sent[1])["parts"][0]["functionResponse"]["response"]["result"]
     assert [row["SSIC_5D"] for row in result] == order
+
+
+@pytest.mark.parametrize(("all_words", "code"), [(False, "No matching SSIC"), (True, "00011")])
+def test_search_follows_the_all_words_setting(all_words, code):
+    gemini = FakeGemini([search_reply("wholesale construction materials"), answer("00011")])
+
+    find(gemini, WORDS_INDEX, all_words=all_words)
+
+    result = last_user_turn(gemini.sent[1])["parts"][0]["functionResponse"]["response"]["result"]
+    assert [row["SSIC_5D"] for row in result] == [code]

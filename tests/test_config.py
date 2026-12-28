@@ -31,3 +31,4 @@ def test_config_defaults_are_correct():
     assert settings.use_retry is True
     assert settings.temperature == 0.0
     assert settings.title_first is False
+    assert settings.all_words is False

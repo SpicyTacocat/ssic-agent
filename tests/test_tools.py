@@ -17,6 +17,31 @@ ORDER_INDEX = SsicIndex(
 )
 
 
+# Made up: for the all_words setting.
+WORDS_INDEX = SsicIndex(
+    pd.DataFrame(
+        [
+            ("00011", "G", "Wholesale of construction materials", "Sale of bricks.", "<Blank>"),
+            ("00012", "F", "Alarm systems", "Fitting of devices.", "Installation in homes"),
+        ],
+        columns=["SSIC_5D", "Section", "Title", "Definition", "Example"],
+    )
+)
+
+# Made up: "security devices" is split across fields in 00021, all in the
+# definition in 00022 and all in the title in 00023.
+GROUP_INDEX = SsicIndex(
+    pd.DataFrame(
+        [
+            ("00021", "X", "Repair of devices", "Security checks.", "<Blank>"),
+            ("00022", "X", "Locksmiths", "Security devices for doors.", "<Blank>"),
+            ("00023", "X", "Security devices", "Sale of locks.", "<Blank>"),
+        ],
+        columns=["SSIC_5D", "Section", "Title", "Definition", "Example"],
+    )
+)
+
+
 def codes(rows):
     return [row["SSIC_5D"] for row in rows]
 
@@ -106,6 +131,64 @@ def test_log_records_each_search(index):
         {"keyword": "sale", "codes": ["46900", "47719"]},
         {"keyword": "submarine", "codes": []},
     ]
+
+
+@pytest.mark.parametrize(("all_words", "code"), [(False, "No matching SSIC"), (True, "00011")])
+def test_all_words_finds_a_phrase_with_a_stopword_between(all_words, code):
+    search = make_search_tool(WORDS_INDEX, limit=10, all_words=all_words)
+
+    assert codes(search("wholesale construction materials")) == [code]
+
+
+@pytest.mark.parametrize("title_first", [False, True])
+@pytest.mark.parametrize(
+    ("table", "keyword"),
+    [
+        (ORDER_INDEX, "sale"),
+        (ORDER_INDEX, " Sale "),  # spaces kept, as now
+        (GROUP_INDEX, "submarine"),
+    ],
+)
+def test_all_words_leaves_single_words_alone(table, keyword, title_first):
+    off = make_search_tool(table, limit=10, title_first=title_first)
+    on = make_search_tool(table, limit=10, title_first=title_first, all_words=True)
+
+    assert on(keyword) == off(keyword)
+
+
+@pytest.mark.parametrize("keyword", ["of", "OF the", "& in"])
+def test_all_words_never_searches_stopwords(keyword):
+    log = []
+    off = make_search_tool(WORDS_INDEX, limit=10)
+    on = make_search_tool(WORDS_INDEX, limit=10, log=log, all_words=True)
+
+    assert codes(off("of")) == ["00011", "00012"]  # found when the setting is off
+    assert codes(on(keyword)) == ["No matching SSIC"]
+    assert log == [{"keyword": keyword, "codes": []}]
+
+
+def test_all_words_matches_words_split_across_fields():
+    # "alarm" is only in the title, "installation" only in the example.
+    search = make_search_tool(WORDS_INDEX, limit=10, all_words=True)
+
+    assert codes(search("alarm installation")) == ["00012"]
+
+
+def test_all_words_drops_stopwords():
+    # "the" is in no row, so it must be dropped for 00011 to match.
+    search = make_search_tool(WORDS_INDEX, limit=10, all_words=True)
+
+    assert codes(search("wholesale of the BRICKS")) == ["00011"]
+
+
+@pytest.mark.parametrize(
+    ("title_first", "order"),
+    [(False, ["00021", "00022", "00023"]), (True, ["00023", "00022", "00021"])],
+)
+def test_all_words_with_title_first_puts_split_matches_last(title_first, order):
+    search = make_search_tool(GROUP_INDEX, limit=10, title_first=title_first, all_words=True)
+
+    assert codes(search("security devices")) == order
 
 
 def test_model_sees_the_tool_name_and_instructions(index):

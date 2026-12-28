@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 from conftest import FakeGemini, search_reply, text_reply
-from test_tools import ORDER_INDEX
+from test_tools import ORDER_INDEX, WORDS_INDEX
 
 from ssic_agent.baseline import classify_baseline
 from ssic_agent.config import Settings
@@ -157,3 +157,15 @@ def test_search_order_follows_the_title_first_setting(title_first, order):
 
     result = gemini.sent[1]["contents"][-1]["parts"][0]["functionResponse"]["response"]["result"]
     assert [row["SSIC_5D"] for row in result] == order
+
+
+@pytest.mark.parametrize(("all_words", "code"), [(False, "No matching SSIC"), (True, "00011")])
+def test_search_follows_the_all_words_setting(all_words, code):
+    gemini = FakeGemini(
+        [search_reply("wholesale construction materials"), text_reply('{"code": "00011"}')]
+    )
+
+    classify(gemini, WORDS_INDEX, all_words=all_words)
+
+    result = gemini.sent[1]["contents"][-1]["parts"][0]["functionResponse"]["response"]["result"]
+    assert [row["SSIC_5D"] for row in result] == [code]
