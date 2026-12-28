@@ -318,6 +318,22 @@ Where this section and the file descriptions above disagree, this section is rig
 
 **Next fix (chosen 27 Dec 2026): all-words search match.** A multi-word keyword matches a row when all its words appear, in any order (so "wholesale construction materials" finds "Wholesale of construction materials"). Behind a setting, off by default, tested offline. Evidence: 2 of the 3 reviewed search misses (103, 119) were multi-word phrases.
 
+**All-words search (28 Dec 2026):** `all_words` setting, off by default. A multi-word keyword matches when every word appears anywhere in the row (across fields), after dropping stopwords. Single words unchanged.
+
+**Offline replay (28 Dec 2026, no API):** the keywords logged in the 3 finder recall runs, replayed on the real table for 103, 107, 114 and 119.
+
+| Row | Off | On | Note |
+|---|---|---|---|
+| 103 | 1/3 runs | 1/3 runs | Found only via single words ("security", "safety equipment"); rank 2 → 4 on, still top 10 |
+| 107 | 0/3 | 0/3 | "tuition", "school", "enrichment" never appear in 85509's text |
+| 114 | 3/3 | 3/3 | Already found with it off |
+| 119 | 0/3 | 1/3 | "wholesale household" finds 46499 at rank 4 with it on |
+
+- **Result:** a small, safe gain (+1, 0 lost).
+- **Remaining misses are a vocabulary gap**, not matching: the model's words differ from SSIC's ("tuition" vs "training courses", "security systems" vs "security and safety equipment"). Word matching can't bridge that.
+- **Next big finder candidate (after the 50-row run): search by meaning (embeddings)**, as listed in the build spec under RAG basics.
+- The replay reuses old keywords only. A live run can change later searches, so Thursday's live off/on check still runs.
+
 **To do before the next eval run:**
 - Save `keywords` in the two-step results, with a test.
 - Run both agents on the 50 rows as well, for more power (20 rows can't separate a 10-point gap from noise).
