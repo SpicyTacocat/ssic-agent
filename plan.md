@@ -237,6 +237,9 @@ Where this section and the file descriptions above disagree, this section is rig
   - `finder_recall_title_first_<on|off>_run<N>.csv`: one line per row, with `title_first`, and `attempts`, `waits_429` and `waits_503`, counting the attempts restarted after a rate limit or a 503.
   - `finder_recall_title_first_<on|off>_run<N>.json`: the settings, eval set, number of rows, git commit, and start and finish times.
   - `summary_title_first.csv`: one line per finished run. At the end, the script also prints the mean recall over all finished runs for each setting.
+- **`--all-words on|off` (added 29 Dec 2026, default `off`):** sets `all_words` for the finder. It is saved in the `.json` settings, as an `all_words` column in the run CSV and the summary, and in the file name when on (`finder_recall_title_first_<on|off>_all_words_on_run<N>`). Off keeps the old names, so off runs continue their numbering. The summary's older rows got `all_words` False the first time it was written to. The final printout groups by both settings.
+- **Abandoned runs (added 29 Dec 2026):** a run whose `.json` has an `"abandoned"` key is skipped like a finished one, so the next command starts a new number. It is not added to the summary.
+- **`on_run2` is abandoned (29 Dec 2026):** it stopped after 2 of 20 rows on 24 Dec, and its `.json` was saved before `all_words` existed, so continuing it was refused ("different settings"). Its `.json` now has `"abandoned"` and a reason; its 2-row CSV is kept. The next `--title-first on` run is `on_run3`.
 - **`before_fixes` is "off" run 1.** `before_fixes.csv` and `summary.csv` are kept as they were. `finder_recall_title_first_off_run1.*` was rebuilt from them on 24 Dec 2026, with attempts counted from the run's console output (38 over 20 rows); its `.json` explains this, and has no start time.
 - **Tracked together:** recall and candidates per row (mean and max). A finder that returns everything it sees gets high recall without being any better, and leaves more for the ranker to sort out.
 
@@ -333,6 +336,22 @@ Where this section and the file descriptions above disagree, this section is rig
 - **Remaining misses are a vocabulary gap**, not matching: the model's words differ from SSIC's ("tuition" vs "training courses", "security systems" vs "security and safety equipment"). Word matching can't bridge that.
 - **Next big finder candidate (after the 50-row run): search by meaning (embeddings)**, as listed in the build spec under RAG basics.
 - The replay reuses old keywords only. A live run can change later searches, so Thursday's live off/on check still runs.
+- **Live check command (29 Dec 2026):** `python scripts/try_finder.py --title-first off --all-words on`, compared with `off_run1` and `off_run2`. See "Finder recall check" for the option and the abandoned `on_run2`.
+
+**All-words live run (29 Dec 2026, finder alone, 20 holdout rows, title_first off, run `off_all_words_on_run1`):** recall 17/20, the same as both off runs.
+
+| | off run 1 | off run 2 | all_words on |
+|---|---|---|---|
+| Recall | 17/20 | 17/20 | 17/20 |
+| Candidates per row (mean / median / max) | 14.55 / 14 / 46 | 12.3 / 13.5 / 27 | 8.95 / 6 / 32 |
+| Requests per row | 7.7 | 7.75 | 6.1 |
+| Rows that hit the search limit | 5 | 6 | 3 |
+
+- **Same 3 misses (103, 107, 119).** 103: "security systems" and "alarm systems"; the gold row says "security and safety equipment" (off run 2 found it only via "security"). 107: 32 candidates from "tuition", "school" and similar; none is in 85509. 119: the model didn't search "wholesale household" this time, so the replay's +1 didn't happen live.
+- **112** was found here and in off run 1 but not off run 2: run-to-run noise.
+- **Real effect: fewer candidates and requests at the same recall** (median 14 → 6). A shorter list for the ranker.
+- One run of 20 rows, so weak evidence. The misses are a vocabulary gap, which word matching can't fix.
+- The run stopped once at row 107 (10 × 503) and was continued with the same command.
 
 **To do before the next eval run:**
 - Save `keywords` in the two-step results, with a test.

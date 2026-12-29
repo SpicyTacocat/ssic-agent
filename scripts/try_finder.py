@@ -38,6 +38,16 @@ def append_row(path: Path, row: dict) -> None:
     pd.DataFrame([row]).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
+def add_all_words_column(path: Path) -> None:
+    """Give a summary written before all_words existed the column, as False."""
+    if not path.exists():
+        return
+    summary = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if "all_words" not in summary.columns:
+        summary.insert(summary.columns.get_loc("title_first") + 1, "all_words", "False")
+        summary.to_csv(path, index=False)
+
+
 def read_rows(path: Path) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame(columns=["ID"])
@@ -59,13 +69,19 @@ def git_commit() -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def pick_run(mode: str, log: dict) -> tuple[str, dict]:
+def run_prefix(title_first: str, all_words: str) -> str:
+    """Start of the run's file names. all_words off adds nothing, as before it existed."""
+    words = "_all_words_on" if all_words == "on" else ""
+    return f"finder_recall_title_first_{title_first}{words}_run"
+
+
+def pick_run(prefix: str, log: dict) -> tuple[str, dict]:
     """Return the name and log of the run to work on.
 
-    The latest run for this setting continues if it didn't finish; otherwise a
-    new run starts with the next number.
+    The latest run for these settings continues if it didn't finish and wasn't
+    marked "abandoned" in its .json; otherwise a new run starts with the next
+    number.
     """
-    prefix = f"finder_recall_title_first_{mode}_run"
     numbers = [
         int(match[1])
         for path in OUT_DIR.glob(f"{prefix}*.json")
@@ -74,7 +90,7 @@ def pick_run(mode: str, log: dict) -> tuple[str, dict]:
     latest = max(numbers, default=0)
     if latest:
         saved = json.loads((OUT_DIR / f"{prefix}{latest}.json").read_text(encoding="utf-8"))
-        if "finished" not in saved:
+        if "finished" not in saved and "abandoned" not in saved:
             if any(saved.get(key) != log[key] for key in ("settings", "eval_path", "rows")):
                 raise SystemExit(
                     f"{prefix}{latest} stopped early with different settings; "
@@ -123,6 +139,7 @@ def check_row(row, client, index, settings) -> dict:
         "hit_limit": meta.hit_limit,
         "dropped": ";".join(meta.dropped),
         "title_first": settings.title_first,
+        "all_words": settings.all_words,
         **tries,
     }
 
@@ -130,12 +147,13 @@ def check_row(row, client, index, settings) -> dict:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Check the finder's recall on the holdout.")
     parser.add_argument("--title-first", choices=["on", "off"], required=True)
+    parser.add_argument("--all-words", choices=["on", "off"], default="off")
     parser.add_argument("--rows", type=int, default=20, help="rows to use (default: 20)")
     args = parser.parse_args(argv)
 
-    settings = Settings(title_first=args.title_first == "on")
+    settings = Settings(title_first=args.title_first == "on", all_words=args.all_words == "on")
     log = {"settings": settings.as_dict(), "eval_path": str(EVAL_PATH), "rows": args.rows}
-    name, log = pick_run(args.title_first, log)
+    name, log = pick_run(run_prefix(args.title_first, args.all_words), log)
     log_path, rows_path = OUT_DIR / f"{name}.json", OUT_DIR / f"{name}.csv"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     log_path.write_text(json.dumps(log, indent=2), encoding="utf-8")
@@ -159,12 +177,14 @@ def main(argv: list[str] | None = None) -> None:
     done = read_rows(rows_path)
     found = done["gold_found"].sum()
     mean, most = round(done["n_candidates"].mean(), 2), done["n_candidates"].max()
+    add_all_words_column(OUT_DIR / SUMMARY)
     append_row(
         OUT_DIR / SUMMARY,
         {
             "finished": log["finished"],
             "run": name,
             "title_first": settings.title_first,
+            "all_words": settings.all_words,
             "run_number": int(name.rsplit("run", 1)[1]),
             "model_id": settings.model_id,
             "found": found,
@@ -179,9 +199,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     print(f"\nRecall: {found}/{len(done)}, candidates per row: mean {mean}, max {most}")
     summary = pd.read_csv(OUT_DIR / SUMMARY)
-    for title_first, runs in summary.groupby("title_first"):
+    for (title_first, all_words), runs in summary.groupby(["title_first", "all_words"]):
         print(
-            f"title_first {'on' if title_first else 'off'}: mean recall "
+            f"title_first {'on' if title_first else 'off'}, "
+            f"all_words {'on' if all_words else 'off'}: mean recall "
             f"{runs['recall'].mean():.3f} over {len(runs)} run{'s' if len(runs) > 1 else ''}"
         )
 

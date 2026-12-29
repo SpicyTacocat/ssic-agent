@@ -74,6 +74,7 @@ def test_rows_are_saved_with_their_candidates(run, tmp_path):
     assert rows["n_candidates"].tolist() == ["1", "3", "0"]
     assert rows["gold_found"].tolist() == ["True", "False", "False"]
     assert rows["title_first"].tolist() == ["False"] * 3
+    assert rows["all_words"].tolist() == ["False"] * 3
     assert rows["attempts"].tolist() == ["1"] * 3
 
 
@@ -88,17 +89,49 @@ def test_title_first_reaches_the_finder_and_the_run_log(run, tmp_path, flag, val
     assert saved["started"] and saved["finished"]
 
 
+@pytest.mark.parametrize(
+    ("flag", "value", "name"),
+    [
+        ("on", True, "finder_recall_title_first_off_all_words_on_run1"),
+        ("off", False, "finder_recall_title_first_off_run1"),
+    ],
+)
+def test_all_words_reaches_the_finder_the_file_name_and_the_run_log(
+    run, tmp_path, flag, value, name
+):
+    seen = run("--title-first", "off", "--all-words", flag)
+
+    assert {settings.all_words for settings in seen.values()} == {value}
+    assert log(tmp_path, f"{name}.json")["settings"]["all_words"] is value
+    assert read(tmp_path, f"{name}.csv")["all_words"].tolist() == [str(value)] * 3
+
+
 def test_each_finished_run_gets_the_next_number_per_setting(run, tmp_path):
     run("--title-first", "off")
     run("--title-first", "off")
     run("--title-first", "on")
+    run("--title-first", "off", "--all-words", "on")
 
     names = sorted(path.name for path in (tmp_path / "out").glob("*.json"))
     assert names == [
+        "finder_recall_title_first_off_all_words_on_run1.json",
         "finder_recall_title_first_off_run1.json",
         "finder_recall_title_first_off_run2.json",
         "finder_recall_title_first_on_run1.json",
     ]
+
+
+def test_abandoned_run_is_skipped_for_the_next_number(run, tmp_path):
+    run("--title-first", "on", answers=FOUND | {"spinach farm": QuotaExhausted("later")})
+    path = out(tmp_path, "finder_recall_title_first_on_run1.json")
+    path.write_text(json.dumps(log(tmp_path, path.name) | {"abandoned": "2026-12-29"}))
+
+    seen = run("--title-first", "on")
+
+    assert list(seen) == ["trade fairs", "spinach farm", "clothes shop"]
+    assert read(tmp_path, "finder_recall_title_first_on_run2.csv")["ID"].tolist() == ["1", "2", "3"]
+    assert read(tmp_path, "finder_recall_title_first_on_run1.csv")["ID"].tolist() == ["1"]
+    assert "finished" not in log(tmp_path, path.name)
 
 
 def test_stopped_run_continues_under_the_same_number(run, tmp_path):
@@ -130,6 +163,7 @@ def test_summary_has_one_line_per_finished_run(run, tmp_path, capsys):
         "finder_recall_title_first_on_run1",
     ]
     assert summary["title_first"].tolist() == ["False", "True"]
+    assert summary["all_words"].tolist() == ["False", "False"]
     assert summary["run_number"].tolist() == ["1", "1"]
     assert summary["found"].tolist() == ["1", "2"]
     assert summary["recall"].tolist() == ["0.333", "0.667"]
@@ -137,8 +171,26 @@ def test_summary_has_one_line_per_finished_run(run, tmp_path, capsys):
     assert summary["mean_attempts"].tolist() == ["1.0", "1.0"]
     printed = capsys.readouterr().out
     assert "Recall: 2/3, candidates per row: mean 0.67, max 1" in printed
-    assert "title_first off: mean recall 0.333 over 1 run" in printed
-    assert "title_first on: mean recall 0.667 over 1 run" in printed
+    assert "title_first off, all_words off: mean recall 0.333 over 1 run" in printed
+    assert "title_first on, all_words off: mean recall 0.667 over 1 run" in printed
+
+
+def test_old_summary_gets_all_words_false(run, tmp_path, capsys):
+    header = (
+        "finished,run,title_first,run_number,model_id,found,rows,recall,"
+        "mean_candidates,max_candidates,mean_requests,mean_attempts,hit_limit"
+    )
+    old = f"{header}\nx,finder_recall_title_first_off_run1,False,1,m,2,3,0.667,1,1,4,1,0\n"
+    (tmp_path / "out").mkdir()
+    out(tmp_path, "summary_title_first.csv").write_text(old)
+
+    run("--title-first", "off", "--all-words", "on")
+
+    summary = read(tmp_path, "summary_title_first.csv")
+    assert summary.columns.tolist()[:4] == ["finished", "run", "title_first", "all_words"]
+    assert summary["all_words"].tolist() == ["False", "True"]
+    assert summary["run"].tolist()[1] == "finder_recall_title_first_off_all_words_on_run1"
+    assert "title_first off, all_words on: mean recall" in capsys.readouterr().out
 
 
 def test_unfinished_run_with_other_settings_is_refused(run, tmp_path):

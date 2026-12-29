@@ -317,7 +317,42 @@ def test_main_runs_the_real_two_step_agent_and_reports(
     assert json.loads((out / "run.json").read_text())["agent"] == "two_step"
 
 
-@pytest.mark.parametrize("flags", [[], ["--no-retry"]])
+@pytest.mark.parametrize(
+    ("flags", "all_words", "title_first"),
+    [
+        ([], False, False),
+        (["--all-words", "off", "--title-first", "off"], False, False),
+        (["--all-words", "on"], True, False),
+        (["--title-first", "on"], False, True),
+        (["--all-words", "on", "--title-first", "on"], True, True),
+    ],
+)
+def test_search_flags_reach_the_agent_and_run_json(
+    monkeypatch, tmp_path, ssic_table, eval_path, flags, all_words, title_first
+):
+    monkeypatch.setattr(run_eval, "make_client", lambda: FakeGemini([]).client)
+    monkeypatch.setattr(run_eval, "load_ssic", lambda path: ssic_table)
+    seen = []
+    agent = FakeAgent(ALL_RIGHT)
+
+    def recording_agent(description, *, settings, **kwargs):
+        seen.append(settings)
+        return agent(description, settings=settings, **kwargs)
+
+    monkeypatch.setitem(run_eval.AGENTS, "two_step", recording_agent)
+    out = tmp_path / "out"
+
+    run_eval.main(["--set", str(eval_path), "--agent", "two_step", *flags, "--out", str(out)])
+
+    settings = json.loads((out / "run.json").read_text())["settings"]
+    assert settings["all_words"] is all_words
+    assert settings["title_first"] is title_first
+    assert {(s.all_words, s.title_first) for s in seen} == {(all_words, title_first)}
+
+
+@pytest.mark.parametrize(
+    "flags", [[], ["--no-retry"], ["--all-words", "on", "--title-first", "on"]]
+)
 def test_both_agents_log_the_same_settings(monkeypatch, tmp_path, ssic_table, eval_path, flags):
     monkeypatch.setattr(run_eval, "make_client", lambda: FakeGemini([]).client)
     monkeypatch.setattr(run_eval, "load_ssic", lambda path: ssic_table)

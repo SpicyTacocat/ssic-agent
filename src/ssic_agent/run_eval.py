@@ -2,6 +2,7 @@
 
 ssic-eval --set data/holdout_20_new.xlsx --agent baseline
 ssic-eval --set data/holdout_20_new.xlsx --agent two_step
+ssic-eval --set data/holdout_20_new.xlsx --agent two_step --all-words on --out results/my_run
 ssic-eval --compare results/run_a results/run_b
 """
 
@@ -196,6 +197,12 @@ def main(argv: list[str] | None = None) -> None:
     action.add_argument("--compare", nargs=2, metavar=("RUN_A", "RUN_B"), help="two run folders")
     parser.add_argument("--agent", choices=sorted(AGENTS), help="needed with --set")
     parser.add_argument("--no-retry", action="store_true", help="don't retry invalid answers")
+    parser.add_argument(
+        "--all-words", choices=["on", "off"], default="off", help="search setting (default: off)"
+    )
+    parser.add_argument(
+        "--title-first", choices=["on", "off"], default="off", help="search setting (default: off)"
+    )
     parser.add_argument("--out", help="run folder (default: results/<set>_<agent>)")
     args = parser.parse_args(argv)
 
@@ -205,7 +212,11 @@ def main(argv: list[str] | None = None) -> None:
     if not args.agent:
         parser.error("--set needs --agent")
 
-    settings = Settings(use_retry=not args.no_retry)
+    settings = Settings(
+        use_retry=not args.no_retry,
+        all_words=args.all_words == "on",
+        title_first=args.title_first == "on",
+    )
     out_dir = args.out or Path("results") / f"{Path(args.set).stem}_{args.agent}"
     index = SsicIndex(load_ssic(settings.ssic_path))
     with make_client() as client:

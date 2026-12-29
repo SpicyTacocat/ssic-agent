@@ -14,5 +14,7 @@
   "eval_path": "data/holdout_20_new.xlsx",
   "rows": 20,
   "git_commit": "4696ffcfd68c12e4faf1da70d1041d85b9acc712",
-  "started": "2026-12-24T20:47:00+08:00"
+  "started": "2026-12-24T20:47:00+08:00",
+  "abandoned": "2026-12-29",
+  "abandoned_reason": "stopped after 2 rows; saved before the all_words setting existed"
 }
