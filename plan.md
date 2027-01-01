@@ -119,7 +119,7 @@ data/test_set.xlsx          (you add it, labelled blind; not read during develop
 2. `schemas.py`, `baseline.py` + `run_eval.py` + `metrics.py`; check that the baseline on the holdout still gives about 65%. **Done 16 Dec 2026, baseline confirmed at 65%. Full token count added 17 Dec 2026, 101 tests passing.** See "Step 2: what changed from the plan".
 3. `finder.py` + tests. **Done 18 Dec 2026, 118 tests passing.** See "Step 3: what changed from the plan".
 4. `ranker.py` + `pipeline.py` + tests. **Done 20 Dec 2026, 150 tests passing.** See "Step 4: what changed from the plan". `ssic-eval --agent two_step` works since 26 Dec 2026.
-5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check". **In progress.** Title-first search tried 24 Dec (no gain, kept off). Next: all-words search match. See "Step 5 progress".
+5. Tune on the tune set (50 rows + holdout 20) only. Start with the two finder fixes, in the order given in "Finder recall check". **In progress.** Title-first search tried 24 Dec (no gain, kept off). All-words search added 28 Dec (off by default; same recall, fewer candidates). Both agents run on the 50 rows with all-words on, 31 Dec. Next fix not chosen yet. See "Step 5 progress".
 6. Delete `src/classify.py`; update the README with the one-command setup.
 7. Final: runs 1 and 2 (3 if quota allows) on the untouched test set.
 
@@ -353,9 +353,36 @@ Where this section and the file descriptions above disagree, this section is rig
 - One run of 20 rows, so weak evidence. The misses are a vocabulary gap, which word matching can't fix.
 - The run stopped once at row 107 (10 × 503) and was continued with the same command.
 
+**Search flags in `ssic-eval` (31 Dec 2026):** `--all-words on|off` and `--title-first on|off`, both default `off`, passed into `Settings` and saved in `run.json`. The defaults in `config.py` are unchanged, so past runs still reproduce. The default folder name doesn't include these flags, so an "on" run needs its own `--out`. 211 tests passing.
+
+**50 rows, both agents, all_words on (29-31 Dec 2026, rules on, retry on, title_first off, temperature 0):** folders `results/ssic_description_tagged_50_baseline_all_words` and `results/ssic_description_tagged_50_two_step_all_words`.
+
+| | Baseline | Two-step |
+|---|---|---|
+| Primary accuracy | 38/50 = 76.0% (95% CI 62.6-85.7%) | 35/50 = 70.0% (95% CI 56.2-80.9%) |
+| Primary or secondary | 84% | 80% |
+| Valid rate | 100% | 100% |
+| Candidate recall, primary | - | 92% |
+| API requests per row | 4.72 | 6.40 |
+| Tokens per row (every request) | 6,537 | 11,422 |
+
+- Paired: only the baseline right on 8 rows (5, 9, 15, 22, 23, 33, 37, 44), only two-step right on 5 (16, 28, 29, 32, 41), both wrong on 7. McNemar p = 0.58: no evidence either way. Same direction as the holdout (75% vs 65%).
+- In all 8 rows only the baseline got right, the gold code was in the two-step's candidates: ranker errors. The baseline's 5 misses there were close neighbours (same 4-digit group).
+- Two-step costs about 1.4 times the requests and 1.7 times the tokens. Neither agent reaches 80%.
+
+**Two-step misses on the 50 rows (15), sorted by cause:**
+- **Search misses (4):**
+  - Vocabulary gap (2): 35 ("mobile communications" vs "telecommunication"), 47 ("business management", "holding company" vs "head office", "managing of related company").
+  - Top-10 cut (2): 26 ("training" has 19 matches, 85509 is 14th; 10th with title_first), 39 ("consultancy" has 28 matches, 71129 is 21st).
+- **Swaps, gold secondary picked as primary (4):** 15, 22, 30, 48. 47 is also one, counted above.
+- **Wrong picks (7):** 5 (18112 printing; the notes accept it if printing dominates), 9 and 33 (sibling codes), 23, 31, 37, 44. In 9, 37 and 44 the gold primary was picked as the secondary.
+- **Rule 3 not ignored:** in 9, 22 and 31 a sales code was picked, just the wrong one. Rule 2 broken once (22: "distribution and retail supply" picked as retail).
+- **Rule 4 (n.e.c. only when no specific code fits) ignored 4 times:** 23, 30, 33 and 37 picked an n.e.c. code over a specific one in the list. 46541 was passed over in 30 and 33, as in holdout 106.
+- **So:** the ranker is the main gap (finder recall 92%, accuracy 70%). A ranker fix on rule 4 and on order would target about 9 of 15 misses. On the finder side, the search limit matters as much as vocabulary.
+
 **To do before the next eval run:**
-- Save `keywords` in the two-step results, with a test.
-- Run both agents on the 50 rows as well, for more power (20 rows can't separate a 10-point gap from noise).
+- ~~Save `keywords` in the two-step results, with a test.~~ Done 27 Dec 2026.
+- ~~Run both agents on the 50 rows.~~ Done 31 Dec 2026 with all_words on. Still to do: both agents with all_words off (default folders), for the off-vs-on comparison.
 
 **Parked ideas (not now):**
 - **Check the neighbours:** in code, add the sibling codes (same 4-digit group) of each candidate, so the ranker compares within the group (from 107).
